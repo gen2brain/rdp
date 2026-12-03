@@ -60,6 +60,11 @@ func WithServerCertFingerprint(sha256hex string) Option {
 	return func(c *Client) { c.certFingerprint = sha256hex }
 }
 
+// WithServerCertCheck calls check with the SHA-256 fingerprint of the server before credentials are sent; an error ends the connection.
+func WithServerCertCheck(check func(sha256hex string) error) Option {
+	return func(c *Client) { c.certCheck = check }
+}
+
 // WithStandardRDPSecurity lets the client fall back to Standard RDP Security
 // (MS-RDPBCGR 5.3) when the server's security layer is set to RDP and it
 // refuses TLS. The traffic is then encrypted with RC4 and the server is only
@@ -82,6 +87,7 @@ type Client struct {
 	creds           nla.Credentials
 	timeout         time.Duration
 	certFingerprint string
+	certCheck       func(sha256hex string) error
 	dial            func(network, addr string) (net.Conn, error)
 
 	standardSecurity bool

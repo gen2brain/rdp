@@ -35,12 +35,14 @@ func (c *Client) verifyCert(conn *tls.Conn) error {
 }
 
 func (c *Client) checkFingerprint(got string) error {
-	if c.certFingerprint == "" {
-		return nil
+	if c.certFingerprint != "" {
+		want := strings.ToLower(strings.ReplaceAll(c.certFingerprint, ":", ""))
+		if got != want {
+			return fmt.Errorf("rdp: server certificate fingerprint %s does not match pinned %s", got, want)
+		}
 	}
-	want := strings.ToLower(strings.ReplaceAll(c.certFingerprint, ":", ""))
-	if got != want {
-		return fmt.Errorf("rdp: server certificate fingerprint %s does not match pinned %s", got, want)
+	if c.certCheck != nil {
+		return c.certCheck(got)
 	}
 	return nil
 }
