@@ -154,6 +154,55 @@ type GFXDecoder struct {
 	newH264 func() (H264Decoder, error)
 	avc     map[uint16]H264Decoder
 	yuv444  map[uint16]*planes444
+	rgba    []byte
+}
+
+var crR, cbB, cbG, crG [256]int32
+
+func init() {
+	for i := range 256 {
+		c := int32(i) - 128
+		crR[i], cbB[i], cbG[i], crG[i] = (403*c)>>8, (475*c)>>8, 48*c, 120*c
+	}
+}
+
+func clamp32(v int32) byte {
+	if uint32(v) <= 255 {
+		return byte(v)
+	}
+	if v < 0 {
+		return 0
+	}
+	return 255
+}
+
+func rgbaRow(out, y, u, v []byte) {
+	for i := range y {
+		yy, cb, cr := int32(y[i]), u[i], v[i]
+		o := out[i*4 : i*4+4 : i*4+4]
+		o[0] = clamp32(yy + crR[cr])
+		o[1] = clamp32(yy - (cbG[cb]+crG[cr])>>8)
+		o[2] = clamp32(yy + cbB[cb])
+		o[3] = 0xFF
+	}
+}
+
+func rgbaRow420(out, y, u, v []byte, x0 int) {
+	for i := range y {
+		yy, cb, cr := int32(y[i]), u[(x0+i)/2], v[(x0+i)/2]
+		o := out[i*4 : i*4+4 : i*4+4]
+		o[0] = clamp32(yy + crR[cr])
+		o[1] = clamp32(yy - (cbG[cb]+crG[cr])>>8)
+		o[2] = clamp32(yy + cbB[cb])
+		o[3] = 0xFF
+	}
+}
+
+func (d *GFXDecoder) scratch(n int) []byte {
+	if cap(d.rgba) < n {
+		d.rgba = make([]byte, n)
+	}
+	return d.rgba[:n]
 }
 
 type planes444 struct {
@@ -555,8 +604,14 @@ func (d *GFXDecoder) decodeH264(id uint16, stream []byte) (*image.YCbCr, error) 
 		}
 		d.avc[id] = dec
 	}
-	return dec.Decode(stream)
+	pic, err := dec.Decode(stream)
+	if err == nil && pic != nil && pic.Rect.Min != (image.Point{}) {
+		return nil, errBadH264Picture
+	}
+	return pic, err
 }
+
+var errBadH264Picture = errors.New("rdp: H.264 picture not at the origin")
 
 func (d *GFXDecoder) avc420(id uint16, rect image.Rectangle, data []byte) error {
 	regions, stream, err := parseAVC420(data)
@@ -572,12 +627,10 @@ func (d *GFXDecoder) avc420(id uint16, rect image.Rectangle, data []byte) error 
 		if r.Empty() {
 			continue
 		}
-		rgba := make([]byte, r.Dx()*r.Dy()*4)
+		rgba := d.scratch(r.Dx() * r.Dy() * 4)
 		for y := r.Min.Y; y < r.Max.Y; y++ {
-			for x := r.Min.X; x < r.Max.X; x++ {
-				ci := pic.COffset(x, y)
-				yuvToRGBA(rgba[((y-r.Min.Y)*r.Dx()+x-r.Min.X)*4:], pic.Y[pic.YOffset(x, y)], pic.Cb[ci], pic.Cr[ci])
-			}
+			yi, ci := y*pic.YStride, (y/2)*pic.CStride
+			rgbaRow420(rgba[(y-r.Min.Y)*r.Dx()*4:], pic.Y[yi+r.Min.X:yi+r.Max.X], pic.Cb[ci:], pic.Cr[ci:], r.Min.X)
 		}
 		d.handler.Bitmap(id, r, rgba)
 	}
@@ -665,12 +718,13 @@ func (d *GFXDecoder) avc444(id uint16, rect image.Rectangle, data []byte) error 
 	}
 	for _, r := range changed {
 		r = r.Intersect(image.Rect(0, 0, p.w, p.h))
-		rgba := make([]byte, r.Dx()*r.Dy()*4)
+		if r.Empty() {
+			continue
+		}
+		rgba := d.scratch(r.Dx() * r.Dy() * 4)
 		for y := r.Min.Y; y < r.Max.Y; y++ {
-			for x := r.Min.X; x < r.Max.X; x++ {
-				i := y*p.w + x
-				yuvToRGBA(rgba[((y-r.Min.Y)*r.Dx()+x-r.Min.X)*4:], p.y[i], p.u[i], p.v[i])
-			}
+			a, b := y*p.w+r.Min.X, y*p.w+r.Max.X
+			rgbaRow(rgba[(y-r.Min.Y)*r.Dx()*4:], p.y[a:b], p.u[a:b], p.v[a:b])
 		}
 		d.handler.Bitmap(id, r, rgba)
 	}
@@ -679,9 +733,11 @@ func (d *GFXDecoder) avc444(id uint16, rect image.Rectangle, data []byte) error 
 
 func (p *planes444) luma(pic *image.YCbCr, r image.Rectangle) {
 	for y := r.Min.Y; y < r.Max.Y; y++ {
+		i, ci := y*p.w, (y/2)*pic.CStride
+		copy(p.y[i+r.Min.X:i+r.Max.X], pic.Y[y*pic.YStride+r.Min.X:])
+		cb, cr, u, v := pic.Cb[ci:], pic.Cr[ci:], p.u[i:], p.v[i:]
 		for x := r.Min.X; x < r.Max.X; x++ {
-			i, ci := y*p.w+x, pic.COffset(x, y)
-			p.y[i], p.u[i], p.v[i] = pic.Y[pic.YOffset(x, y)], pic.Cb[ci], pic.Cr[ci]
+			u[x], v[x] = cb[x/2], cr[x/2]
 		}
 	}
 }
@@ -696,17 +752,16 @@ func (p *planes444) chroma(aux *image.YCbCr, r image.Rectangle) {
 		if target < r.Min.Y || target >= r.Max.Y {
 			continue
 		}
-		for x := r.Min.X; x < r.Max.X; x++ {
-			plane[target*p.w+x] = aux.Y[aux.YOffset(x, ya)]
-		}
+		copy(plane[target*p.w+r.Min.X:target*p.w+r.Max.X], aux.Y[ya*aux.YStride+r.Min.X:])
 	}
 	for y := r.Min.Y &^ 1; y < r.Max.Y; y += 2 {
 		if y < r.Min.Y {
 			continue
 		}
+		ci, u, v := (y/2)*aux.CStride, p.u[y*p.w:], p.v[y*p.w:]
+		cb, cr := aux.Cb[ci:], aux.Cr[ci:]
 		for x := r.Min.X | 1; x < r.Max.X; x += 2 {
-			ci := aux.COffset(x, y)
-			p.u[y*p.w+x], p.v[y*p.w+x] = aux.Cb[ci], aux.Cr[ci]
+			u[x], v[x] = cb[x/2], cr[x/2]
 		}
 	}
 }

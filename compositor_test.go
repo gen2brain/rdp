@@ -323,3 +323,37 @@ func TestAVC444(t *testing.T) {
 		}
 	}
 }
+
+func BenchmarkAVC444(b *testing.B) {
+	const w, h = 1280, 720
+
+	y, u, v := make([]byte, w*h), make([]byte, w*h), make([]byte, w*h)
+	for i := range y {
+		y[i], u[i], v[i] = byte(i*7+3), byte(i*13+90), byte(i*29+40)
+	}
+
+	main, aux := split444(w, h, y, u, v)
+	whole := []image.Rectangle{image.Rect(0, 0, w, h)}
+	pdu := avc444PDU(0, whole, whole)
+
+	c := NewCompositor()
+	c.ResetGraphics(w, h)
+	c.CreateSurface(1, w, h)
+	c.MapSurfaceToOutput(1, 0, 0)
+
+	q := &queueH264{}
+	d := NewGFXDecoder(c)
+	d.newH264 = func() (H264Decoder, error) { return q, nil }
+
+	b.SetBytes(w * h * 4)
+
+	for i := 0; i < b.N; i++ {
+		q.pics = append(q.pics[:0], main, aux)
+
+		if err := d.wireToSurface(1, GFXCodecAVC444, image.Rect(0, 0, w, h), pdu); err != nil {
+			b.Fatal(err)
+		}
+
+		c.EndFrame(1)
+	}
+}

@@ -201,9 +201,21 @@ func (c *Compositor) Bitmap(id uint16, rect image.Rectangle, rgba []byte) {
 		src := rgba[((y-rect.Min.Y)*rect.Dx()+r.Min.X-rect.Min.X)*4:]
 		dst := s.pix[s.offset(r.Min.X, y):s.offset(r.Max.X, y)]
 
-		for i := 0; i < len(dst); i += 4 {
-			if src[i+3] != 0 {
+		for i := 0; i < len(dst); {
+			switch src[i+3] {
+			case 0xFF:
+				j := i + 4
+				for j < len(dst) && src[j+3] == 0xFF {
+					j += 4
+				}
+
+				copy(dst[i:j], src[i:j])
+				i = j
+			case 0:
+				i += 4
+			default:
 				dst[i], dst[i+1], dst[i+2], dst[i+3] = src[i], src[i+1], src[i+2], 0xFF
+				i += 4
 			}
 		}
 	}
