@@ -19,7 +19,7 @@
 //
 // This is an early build. The connection chain up through CredSSP (NLA) works;
 // MCS, capability exchange and the graphics path are being added on top.
-package gordp
+package rdp
 
 import (
 	"bytes"
@@ -34,14 +34,14 @@ import (
 	"sync"
 	"time"
 
-	"github.com/casvisor/gordp/bitmap"
-	"github.com/casvisor/gordp/mcs"
-	"github.com/casvisor/gordp/nla"
-	"github.com/casvisor/gordp/pdu"
-	"github.com/casvisor/gordp/rdpdr"
-	"github.com/casvisor/gordp/sec"
-	"github.com/casvisor/gordp/tpkt"
-	"github.com/casvisor/gordp/x224"
+	"github.com/gen2brain/rdp/bitmap"
+	"github.com/gen2brain/rdp/mcs"
+	"github.com/gen2brain/rdp/nla"
+	"github.com/gen2brain/rdp/pdu"
+	"github.com/gen2brain/rdp/rdpdr"
+	"github.com/gen2brain/rdp/sec"
+	"github.com/gen2brain/rdp/tpkt"
+	"github.com/gen2brain/rdp/x224"
 )
 
 // Option configures a Client.
@@ -198,7 +198,7 @@ func NewClient(addr, domain, username, password string, opts ...Option) *Client 
 // permits it. MCS, the login, licensing and the capability exchange follow.
 func (c *Client) Connect() error {
 	if err := c.initDrives(); err != nil {
-		return fmt.Errorf("gordp: drive: %w", err)
+		return fmt.Errorf("rdp: drive: %w", err)
 	}
 	tcp, err := c.dialServer()
 	if err != nil {
@@ -237,7 +237,7 @@ func (c *Client) Connect() error {
 		})
 		if err := tlsConn.Handshake(); err != nil {
 			_ = tcp.Close()
-			return fmt.Errorf("gordp: tls handshake: %w", err)
+			return fmt.Errorf("rdp: tls handshake: %w", err)
 		}
 		if err := c.verifyCert(tlsConn); err != nil {
 			_ = tlsConn.Close()
@@ -289,7 +289,7 @@ func (c *Client) Connect() error {
 	})
 	if err := c.mcs.SendSec(c.mcs.Server.IOChannelID, sec.FlagInfoPkt, true, info); err != nil {
 		_ = c.conn.Close()
-		return fmt.Errorf("gordp: send client info: %w", err)
+		return fmt.Errorf("rdp: send client info: %w", err)
 	}
 	if err := c.licensing(); err != nil {
 		_ = c.conn.Close()
@@ -335,7 +335,7 @@ func (c *Client) activate() error {
 	user := c.mcs.UserID
 
 	if err := c.sendIO(pdu.BuildConfirmActive(user, shareID, width, height)); err != nil {
-		return fmt.Errorf("gordp: send confirm active: %w", err)
+		return fmt.Errorf("rdp: send confirm active: %w", err)
 	}
 	for _, p := range [][]byte{
 		pdu.BuildSynchronize(user, shareID, c.mcs.Server.IOChannelID),
@@ -344,7 +344,7 @@ func (c *Client) activate() error {
 		pdu.BuildFontList(user, shareID),
 	} {
 		if err := c.sendIO(p); err != nil {
-			return fmt.Errorf("gordp: send finalization pdu: %w", err)
+			return fmt.Errorf("rdp: send finalization pdu: %w", err)
 		}
 	}
 
@@ -379,7 +379,7 @@ func (c *Client) reactivate(body []byte) error {
 	}
 	user := c.mcs.UserID
 	if err := c.sendIO(pdu.BuildConfirmActive(user, c.shareID, width, height)); err != nil {
-		return fmt.Errorf("gordp: reactivate confirm active: %w", err)
+		return fmt.Errorf("rdp: reactivate confirm active: %w", err)
 	}
 	for _, p := range [][]byte{
 		pdu.BuildSynchronize(user, c.shareID, c.mcs.Server.IOChannelID),
@@ -388,7 +388,7 @@ func (c *Client) reactivate(body []byte) error {
 		pdu.BuildFontList(user, c.shareID),
 	} {
 		if err := c.sendIO(p); err != nil {
-			return fmt.Errorf("gordp: reactivate finalization pdu: %w", err)
+			return fmt.Errorf("rdp: reactivate finalization pdu: %w", err)
 		}
 	}
 	return nil
@@ -398,7 +398,7 @@ func (c *Client) waitDemandActive() (uint32, error) {
 	for i := 0; i < 16; i++ {
 		_, msg, err := c.mcs.Receive()
 		if err != nil {
-			return 0, fmt.Errorf("gordp: read demand active: %w", err)
+			return 0, fmt.Errorf("rdp: read demand active: %w", err)
 		}
 		if msg.FastPath {
 			continue
@@ -418,14 +418,14 @@ func (c *Client) waitDemandActive() (uint32, error) {
 			continue
 		}
 	}
-	return 0, fmt.Errorf("gordp: did not receive demand active")
+	return 0, fmt.Errorf("rdp: did not receive demand active")
 }
 
 func (c *Client) waitFontMap() error {
 	for i := 0; i < 16; i++ {
 		_, msg, err := c.mcs.Receive()
 		if err != nil {
-			return fmt.Errorf("gordp: read font map: %w", err)
+			return fmt.Errorf("rdp: read font map: %w", err)
 		}
 		if msg.FastPath {
 			continue
@@ -446,7 +446,7 @@ func (c *Client) waitFontMap() error {
 			return nil
 		}
 	}
-	return fmt.Errorf("gordp: did not receive font map")
+	return fmt.Errorf("rdp: did not receive font map")
 }
 
 // licensing reads licensing PDUs until the server lets the session proceed,
@@ -457,7 +457,7 @@ func (c *Client) licensing() error {
 	for i := 0; i < 8; i++ {
 		_, msg, err := c.mcs.Receive()
 		if err != nil {
-			return fmt.Errorf("gordp: read licensing: %w", err)
+			return fmt.Errorf("rdp: read licensing: %w", err)
 		}
 		if msg.FastPath {
 			continue
@@ -468,7 +468,7 @@ func (c *Client) licensing() error {
 			encrypt = msg.SecFlags&sec.FlagLicenseEncrypt != 0
 		} else {
 			if len(payload) < 4 {
-				return fmt.Errorf("gordp: licensing pdu too short")
+				return fmt.Errorf("rdp: licensing pdu too short")
 			}
 			payload = payload[4:] // basic security header
 		}
@@ -494,10 +494,10 @@ func (c *Client) licensing() error {
 			continue
 		}
 		if err := c.mcs.SendSec(c.mcs.Server.IOChannelID, sec.FlagLicensePkt, encrypt, reply); err != nil {
-			return fmt.Errorf("gordp: send licensing: %w", err)
+			return fmt.Errorf("rdp: send licensing: %w", err)
 		}
 	}
-	return fmt.Errorf("gordp: licensing did not complete")
+	return fmt.Errorf("rdp: licensing did not complete")
 }
 
 // clientName is the client and machine name the server sees.
@@ -599,7 +599,7 @@ func (c *Client) dialServer() (net.Conn, error) {
 		tcp, err = net.DialTimeout("tcp", c.addr, c.timeout)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("gordp: dial %s: %w", c.addr, err)
+		return nil, fmt.Errorf("rdp: dial %s: %w", c.addr, err)
 	}
 	_ = tcp.SetDeadline(time.Now().Add(c.timeout))
 	c.tpkt = tpkt.New(tcp)
@@ -612,11 +612,11 @@ func (c *Client) dialServer() (net.Conn, error) {
 func (c *Client) exchangeKeys() error {
 	server := c.mcs.Server
 	if server.EncryptionMethod == 0 {
-		return fmt.Errorf("gordp: the server selected no encryption method")
+		return fmt.Errorf("rdp: the server selected no encryption method")
 	}
 	pub, err := sec.ParseServerCertificate(server.ServerCertificate)
 	if err != nil {
-		return fmt.Errorf("gordp: server certificate: %w", err)
+		return fmt.Errorf("rdp: server certificate: %w", err)
 	}
 	c.fingerprint = sec.Fingerprint(pub)
 	if err := c.checkFingerprint(c.fingerprint); err != nil {
@@ -633,7 +633,7 @@ func (c *Client) exchangeKeys() error {
 	body = append(body, encrypted...)
 	body = append(body, make([]byte, 8)...)
 	if err := c.mcs.SendSec(server.IOChannelID, sec.FlagExchangePkt|sec.FlagLicenseEncrypt, false, body); err != nil {
-		return fmt.Errorf("gordp: send security exchange: %w", err)
+		return fmt.Errorf("rdp: send security exchange: %w", err)
 	}
 
 	ctx, err := sec.NewClient(server.EncryptionMethod, clientRandom, server.ServerRandom)

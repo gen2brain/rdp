@@ -17,7 +17,7 @@ package pdu
 import (
 	"fmt"
 
-	"github.com/casvisor/gordp/core"
+	"github.com/gen2brain/rdp/core"
 )
 
 // Fast-path update codes (MS-RDPBCGR 2.2.9.1.2.1).

@@ -12,13 +12,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package gordp
+package rdp
 
 import (
 	"fmt"
 
-	"github.com/casvisor/gordp/core"
-	"github.com/casvisor/gordp/mcs"
+	"github.com/gen2brain/rdp/core"
+	"github.com/gen2brain/rdp/mcs"
 )
 
 // MS-RDPEDISP (Display Control Virtual Channel Extension) lets the client ask
@@ -50,7 +50,7 @@ func (c *Client) handleDisplayControl(data []byte) {
 // clamped to the protocol's 200..8192 range.
 func (c *Client) Resize(width, height uint16) error {
 	if c.vc == nil || !c.dvcChannelOpen(displayControlChannelName) {
-		return fmt.Errorf("gordp: display control channel not available")
+		return fmt.Errorf("rdp: display control channel not available")
 	}
 	width &^= 1 // width must be even
 	scale := c.scale
@@ -80,7 +80,7 @@ func (c *Client) Resize(width, height uint16) error {
 	c.pendingWidth = width
 	c.pendingHeight = height
 	if err := c.dvcSend(displayControlChannelName, w.Bytes()); err != nil {
-		return fmt.Errorf("gordp: send monitor layout: %w", err)
+		return fmt.Errorf("rdp: send monitor layout: %w", err)
 	}
 	return nil
 }

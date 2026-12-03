@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package gordp
+package rdp
 
 import (
 	"bytes"
@@ -23,7 +23,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/casvisor/gordp/cliprdr"
+	"github.com/gen2brain/rdp/cliprdr"
 )
 
 // Clipboard is what one end has copied: text, an image, files, or several of
@@ -398,7 +398,7 @@ func (c *Client) RequestClipboard() error {
 func (c *Client) ReadClipboardFile(index int, offset int64, size int, done func(data []byte, err error)) error {
 	return c.requestFileContents(cliprdr.FileContentsRequest{Index: index, Flags: cliprdr.FileContentsRange, Position: offset, Size: uint32(size)}, func(data []byte, ok bool) {
 		if !ok {
-			done(nil, errors.New("gordp: the remote host did not give the file contents"))
+			done(nil, errors.New("rdp: the remote host did not give the file contents"))
 			return
 		}
 		done(data, nil)
@@ -410,7 +410,7 @@ func (c *Client) ReadClipboardFile(index int, offset int64, size int, done func(
 func (c *Client) ClipboardFileSize(index int, done func(size int64, err error)) error {
 	return c.requestFileContents(cliprdr.FileContentsRequest{Index: index, Flags: cliprdr.FileContentsSize, Size: 8}, func(data []byte, ok bool) {
 		if !ok || len(data) < 8 {
-			done(0, errors.New("gordp: the remote host did not give the file size"))
+			done(0, errors.New("rdp: the remote host did not give the file size"))
 			return
 		}
 		done(int64(binary.LittleEndian.Uint64(data)), nil)
@@ -419,7 +419,7 @@ func (c *Client) ClipboardFileSize(index int, done func(size int64, err error)) 
 
 func (c *Client) requestFileContents(req cliprdr.FileContentsRequest, done func(data []byte, ok bool)) error {
 	if c.vc == nil {
-		return errors.New("gordp: no clipboard channel")
+		return errors.New("rdp: no clipboard channel")
 	}
 	clip := &c.vc.clip
 	if clip.streams == nil {

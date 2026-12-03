@@ -18,8 +18,8 @@ import (
 	"fmt"
 	"unicode/utf16"
 
-	"github.com/casvisor/gordp/core"
-	"github.com/casvisor/gordp/core/per"
+	"github.com/gen2brain/rdp/core"
+	"github.com/gen2brain/rdp/core/per"
 )
 
 // GCC user data block types (MS-RDPBCGR 2.2.1.3).

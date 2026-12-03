@@ -1,4 +1,4 @@
-module github.com/casvisor/gordp
+module github.com/gen2brain/rdp
 
 go 1.23
 

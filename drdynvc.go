@@ -12,13 +12,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package gordp
+package rdp
 
 import (
 	"fmt"
 	"strings"
 
-	"github.com/casvisor/gordp/core"
+	"github.com/gen2brain/rdp/core"
 )
 
 // drdynvc (MS-RDPEDYC) is the dynamic virtual channel multiplexer. Modern

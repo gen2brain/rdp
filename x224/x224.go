@@ -23,8 +23,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/casvisor/gordp/core"
-	"github.com/casvisor/gordp/tpkt"
+	"github.com/gen2brain/rdp/core"
+	"github.com/gen2brain/rdp/tpkt"
 )
 
 // Security protocols advertised in the RDP negotiation request (MS-RDPBCGR

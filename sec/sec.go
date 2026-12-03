@@ -28,7 +28,7 @@ import (
 	"encoding/binary"
 	"fmt"
 
-	"github.com/casvisor/gordp/core"
+	"github.com/gen2brain/rdp/core"
 )
 
 // Security header flags (MS-RDPBCGR 2.2.8.1.1.2.1).

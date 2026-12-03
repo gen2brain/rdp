@@ -17,7 +17,7 @@ package mcs
 import (
 	"fmt"
 
-	"github.com/casvisor/gordp/core"
+	"github.com/gen2brain/rdp/core"
 )
 
 // BER tags used by the MCS Connect PDUs (T.125 uses BER for these two, PER for

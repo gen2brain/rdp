@@ -12,9 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package gordp
+package rdp
 
-import "github.com/casvisor/gordp/pdu"
+import "github.com/gen2brain/rdp/pdu"
 
 // MouseButton identifies a mouse button.
 type MouseButton int

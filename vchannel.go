@@ -12,11 +12,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package gordp
+package rdp
 
 import (
-	"github.com/casvisor/gordp/core"
-	"github.com/casvisor/gordp/mcs"
+	"github.com/gen2brain/rdp/core"
+	"github.com/gen2brain/rdp/mcs"
 )
 
 // Static virtual channel names and options (MS-RDPBCGR 2.2.1.3.4.1).

@@ -17,7 +17,7 @@ package pdu
 import (
 	"fmt"
 
-	"github.com/casvisor/gordp/core"
+	"github.com/gen2brain/rdp/core"
 )
 
 // Share control header PDU types (MS-RDPBCGR 2.2.8.1.1.1.1).

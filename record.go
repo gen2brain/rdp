@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package gordp
+package rdp
 
 import (
 	"bufio"
@@ -50,7 +50,7 @@ const (
 // Recorder appends fast-path updates to a recording file. Its Record method has
 // the signature of Client.OnFastPath, so it is wired in as:
 //
-//	rec, _ := gordp.NewRecorder(path, w, h)
+//	rec, _ := rdp.NewRecorder(path, w, h)
 //	client.OnFastPath = rec.Record
 //	// ... client.PumpUpdates(...) ...
 //	rec.Close()
@@ -71,7 +71,7 @@ type Recorder struct {
 func NewRecorder(path string, width, height int) (*Recorder, error) {
 	f, err := os.Create(path)
 	if err != nil {
-		return nil, fmt.Errorf("gordp: create recording %s: %w", path, err)
+		return nil, fmt.Errorf("rdp: create recording %s: %w", path, err)
 	}
 	w := bufio.NewWriter(f)
 	start := time.Now()
@@ -84,7 +84,7 @@ func NewRecorder(path string, width, height int) (*Recorder, error) {
 	binary.LittleEndian.PutUint64(hdr[14:22], uint64(start.UnixNano()))
 	if _, err := w.Write(hdr[:]); err != nil {
 		_ = f.Close()
-		return nil, fmt.Errorf("gordp: write recording header: %w", err)
+		return nil, fmt.Errorf("rdp: write recording header: %w", err)
 	}
 
 	return &Recorder{f: f, w: w, start: start}, nil
@@ -160,18 +160,18 @@ type RecordReader struct {
 func OpenRecording(path string) (*RecordReader, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, fmt.Errorf("gordp: open recording %s: %w", path, err)
+		return nil, fmt.Errorf("rdp: open recording %s: %w", path, err)
 	}
 	br := bufio.NewReader(f)
 
 	var hdr [8 + 2 + 2 + 2 + 8]byte
 	if _, err := io.ReadFull(br, hdr[:]); err != nil {
 		_ = f.Close()
-		return nil, fmt.Errorf("gordp: read recording header: %w", err)
+		return nil, fmt.Errorf("rdp: read recording header: %w", err)
 	}
 	if string(hdr[0:8]) != recordMagic {
 		_ = f.Close()
-		return nil, fmt.Errorf("gordp: %s is not a gordp recording", path)
+		return nil, fmt.Errorf("rdp: %s is not a gordp recording", path)
 	}
 	rr := &RecordReader{
 		f: f,
@@ -198,7 +198,7 @@ func (rr *RecordReader) Next() (*RecordEvent, error) {
 	length := binary.LittleEndian.Uint32(rec[5:9])
 	data := make([]byte, length)
 	if _, err := io.ReadFull(rr.r, data); err != nil {
-		return nil, fmt.Errorf("gordp: truncated recording: %w", err)
+		return nil, fmt.Errorf("rdp: truncated recording: %w", err)
 	}
 	return &RecordEvent{
 		OffsetMs: binary.LittleEndian.Uint32(rec[0:4]),

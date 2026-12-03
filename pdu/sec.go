@@ -17,7 +17,7 @@
 // the capability and graphics PDUs.
 package pdu
 
-import "github.com/casvisor/gordp/core"
+import "github.com/gen2brain/rdp/core"
 
 // Basic security header flags (MS-RDPBCGR 2.2.8.1.1.2.1).
 const (

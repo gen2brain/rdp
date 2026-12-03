@@ -20,7 +20,7 @@ package per
 import (
 	"fmt"
 
-	"github.com/casvisor/gordp/core"
+	"github.com/gen2brain/rdp/core"
 )
 
 // WriteLength writes a PER length determinant. Values below 128 take one byte;

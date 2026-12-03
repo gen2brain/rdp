@@ -12,16 +12,16 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package gordp
+package rdp
 
 import (
 	"image"
 	"time"
 
-	"github.com/casvisor/gordp/bitmap"
-	"github.com/casvisor/gordp/pdu"
-	"github.com/casvisor/gordp/sec"
-	"github.com/casvisor/gordp/tpkt"
+	"github.com/gen2brain/rdp/bitmap"
+	"github.com/gen2brain/rdp/pdu"
+	"github.com/gen2brain/rdp/sec"
+	"github.com/gen2brain/rdp/tpkt"
 )
 
 // Framebuffer returns the current desktop image. It is updated in place by

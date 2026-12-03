@@ -12,13 +12,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package gordp
+package rdp
 
 import (
 	"fmt"
 
-	"github.com/casvisor/gordp/core"
-	"github.com/casvisor/gordp/pdu"
+	"github.com/gen2brain/rdp/core"
+	"github.com/gen2brain/rdp/pdu"
 )
 
 // pointerCacheSize matches the pointerCacheSize the client advertises.
@@ -161,7 +161,7 @@ func parseColorPointer(r *core.Reader, xorBpp int, large bool) (int, *Pointer, e
 	andStep := (width + 7) / 8
 	andStep += andStep % 2
 	if andLen > 0 && andStep*height > andLen {
-		return 0, nil, fmt.Errorf("gordp: pointer and-mask too short")
+		return 0, nil, fmt.Errorf("rdp: pointer and-mask too short")
 	}
 	andBit := func(x, y int) bool {
 		if andLen == 0 {
@@ -181,7 +181,7 @@ func parseColorPointer(r *core.Reader, xorBpp int, large bool) (int, *Pointer, e
 		xorStep := (width + 7) / 8
 		xorStep += xorStep % 2
 		if xorStep*height > xorLen || andLen == 0 {
-			return 0, nil, fmt.Errorf("gordp: pointer xor-mask too short")
+			return 0, nil, fmt.Errorf("rdp: pointer xor-mask too short")
 		}
 		for y := 0; y < height; y++ {
 			for x := 0; x < width; x++ {
@@ -210,7 +210,7 @@ func parseColorPointer(r *core.Reader, xorBpp int, large bool) (int, *Pointer, e
 	xorStep := width * bytesPP
 	xorStep += xorStep % 2
 	if xorStep*height > xorLen {
-		return 0, nil, fmt.Errorf("gordp: pointer xor-mask too short")
+		return 0, nil, fmt.Errorf("rdp: pointer xor-mask too short")
 	}
 	for y := 0; y < height; y++ {
 		// Both masks are stored bottom-up.

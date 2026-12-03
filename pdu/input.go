@@ -14,7 +14,7 @@
 
 package pdu
 
-import "github.com/casvisor/gordp/core"
+import "github.com/gen2brain/rdp/core"
 
 // Fast-path input event codes (MS-RDPBCGR 2.2.8.1.2.2), in bits 5-7 of the
 // event header.

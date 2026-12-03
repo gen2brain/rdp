@@ -17,7 +17,7 @@ package pdu
 import (
 	"unicode/utf16"
 
-	"github.com/casvisor/gordp/core"
+	"github.com/gen2brain/rdp/core"
 )
 
 // TS_INFO_PACKET flags (MS-RDPBCGR 2.2.1.11.1.1).

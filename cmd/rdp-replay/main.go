@@ -12,15 +12,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Command gordp-replay reconstructs the screen from a recording made by
-// gordp.Recorder and exports PNG frames. It is a development aid for verifying
+// Command rdp-replay reconstructs the screen from a recording made by
+// rdp.Recorder and exports PNG frames. It is a development aid for verifying
 // recordings, not part of the library.
 //
 //	# a single frame at 8 seconds into the recording:
-//	gordp-replay -in session.gorec -at 8 -png frame.png
+//	rdp-replay -in session.gorec -at 8 -png frame.png
 //
 //	# one frame per second across the whole recording (frame-0000.png, ...):
-//	gordp-replay -in session.gorec -out frame-
+//	rdp-replay -in session.gorec -out frame-
 package main
 
 import (
@@ -32,9 +32,9 @@ import (
 	"os"
 	"time"
 
-	gordp "github.com/casvisor/gordp"
-	"github.com/casvisor/gordp/bitmap"
-	"github.com/casvisor/gordp/pdu"
+	"github.com/gen2brain/rdp"
+	"github.com/gen2brain/rdp/bitmap"
+	"github.com/gen2brain/rdp/pdu"
 )
 
 func main() {
@@ -46,11 +46,11 @@ func main() {
 	flag.Parse()
 
 	if *in == "" || (*at < 0 && *out == "") {
-		fmt.Fprintln(os.Stderr, "usage: gordp-replay -in FILE (-at SEC [-png OUT] | -out PREFIX [-interval SEC])")
+		fmt.Fprintln(os.Stderr, "usage: rdp-replay -in FILE (-at SEC [-png OUT] | -out PREFIX [-interval SEC])")
 		os.Exit(2)
 	}
 
-	rr, err := gordp.OpenRecording(*in)
+	rr, err := rdp.OpenRecording(*in)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "FAIL: %v\n", err)
 		os.Exit(1)
@@ -80,7 +80,7 @@ func main() {
 }
 
 // exportAt replays every bitmap update up to targetMs, then writes one PNG.
-func exportAt(rr *gordp.RecordReader, w, h int, targetMs uint32, path string) error {
+func exportAt(rr *rdp.RecordReader, w, h int, targetMs uint32, path string) error {
 	fb := image.NewRGBA(image.Rect(0, 0, w, h))
 	applied, last := 0, uint32(0)
 	for {
@@ -111,7 +111,7 @@ func exportAt(rr *gordp.RecordReader, w, h int, targetMs uint32, path string) er
 
 // exportSequence replays the whole recording in one pass, snapshotting the
 // framebuffer every intervalSec seconds of recorded time.
-func exportSequence(rr *gordp.RecordReader, w, h int, prefix string, intervalSec float64) error {
+func exportSequence(rr *rdp.RecordReader, w, h int, prefix string, intervalSec float64) error {
 	if intervalSec <= 0 {
 		intervalSec = 1
 	}
@@ -158,7 +158,7 @@ func saveFrame(fb *image.RGBA, prefix string, index int, atMs uint32) error {
 
 // applyEvent composites a bitmap update onto fb and returns the rect count.
 // Non-bitmap events are ignored.
-func applyEvent(fb *image.RGBA, ev *gordp.RecordEvent) (int, error) {
+func applyEvent(fb *image.RGBA, ev *rdp.RecordEvent) (int, error) {
 	if ev.Code != pdu.FastPathUpdateBitmap {
 		return 0, nil
 	}

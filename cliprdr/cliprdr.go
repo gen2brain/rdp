@@ -21,7 +21,7 @@ package cliprdr
 import (
 	"unicode/utf16"
 
-	"github.com/casvisor/gordp/core"
+	"github.com/gen2brain/rdp/core"
 )
 
 // CLIPRDR_HEADER message types (MS-RDPECLIP 2.2.1).

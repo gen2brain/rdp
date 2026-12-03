@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Command gordp-probe connects to an RDP host and runs the handshake as far as
+// Command rdp-probe connects to an RDP host and runs the handshake as far as
 // the client currently supports, reporting what the server selected and whether
 // CredSSP (NLA) succeeded. It is a development aid for testing against real
 // Windows hosts, not part of the library.
@@ -28,7 +28,7 @@ import (
 	"strings"
 	"time"
 
-	gordp "github.com/casvisor/gordp"
+	"github.com/gen2brain/rdp"
 )
 
 func main() {
@@ -39,7 +39,7 @@ func main() {
 	shot := flag.String("screenshot", "", "pump updates and save the desktop to this PNG")
 	testInput := flag.Bool("input", false, "after the screenshot, press the Windows key and save <png>.after.png")
 	pump := flag.Duration("pump", 5*time.Second, "how long to read updates before the screenshot")
-	record := flag.String("record", "", "record fast-path updates during the pump to this file (replay with gordp-replay)")
+	record := flag.String("record", "", "record fast-path updates during the pump to this file (replay with rdp-replay)")
 	resize := flag.String("resize", "", "request a desktop resize to WxH (e.g. 1600x900) and verify")
 	clip := flag.Bool("clip", false, "run a clipboard round-trip self-test (read remote clipboard, write to it)")
 	clipImage := flag.String("clip-image", "", "offer this PNG to the remote clipboard")
@@ -51,28 +51,28 @@ func main() {
 	flag.Parse()
 
 	if *addr == "" || *user == "" {
-		fmt.Fprintln(os.Stderr, "usage: gordp-probe -addr host:port -user NAME -pass PASS [-domain DOMAIN]")
+		fmt.Fprintln(os.Stderr, "usage: rdp-probe -addr host:port -user NAME -pass PASS [-domain DOMAIN]")
 		os.Exit(2)
 	}
 
-	var opts []gordp.Option
+	var opts []rdp.Option
 	if *size != "" {
 		var w, h int
 		if _, err := fmt.Sscanf(*size, "%dx%d", &w, &h); err != nil {
 			fmt.Fprintf(os.Stderr, "bad -size %q: %v\n", *size, err)
 			os.Exit(2)
 		}
-		opts = append(opts, gordp.WithDesktopSize(uint16(w), uint16(h)))
+		opts = append(opts, rdp.WithDesktopSize(uint16(w), uint16(h)))
 	}
 	if *scale != 0 {
-		opts = append(opts, gordp.WithScaleFactor(*scale))
+		opts = append(opts, rdp.WithScaleFactor(*scale))
 	}
 	pointers := 0
 	if *standard {
-		opts = append(opts, gordp.WithStandardRDPSecurity())
+		opts = append(opts, rdp.WithStandardRDPSecurity())
 	}
-	c := gordp.NewClient(*addr, *domain, *user, *pass, opts...)
-	c.OnPointer = func(p *gordp.Pointer) {
+	c := rdp.NewClient(*addr, *domain, *user, *pass, opts...)
+	c.OnPointer = func(p *rdp.Pointer) {
 		pointers++
 		if pointers <= 5 {
 			fmt.Printf("  pointer: hidden=%v default=%v %dx%d hot=(%d,%d)\n", p.Hidden, p.Default, p.Width, p.Height, p.HotX, p.HotY)
@@ -94,7 +94,7 @@ func main() {
 
 	if *record != "" {
 		w, h := c.DesktopSize()
-		rec, err := gordp.NewRecorder(*record, w, h)
+		rec, err := rdp.NewRecorder(*record, w, h)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "record: %v\n", err)
 			os.Exit(1)
@@ -181,7 +181,7 @@ func main() {
 
 // runResizeTest requests a desktop resize over the DisplayControl dynamic
 // channel and reports the resulting desktop size.
-func runResizeTest(c *gordp.Client, spec string) {
+func runResizeTest(c *rdp.Client, spec string) {
 	var w, h uint16
 	if _, err := fmt.Sscanf(spec, "%dx%d", &w, &h); err != nil {
 		fmt.Fprintf(os.Stderr, "bad -resize %q (want WxH)\n", spec)
@@ -213,7 +213,7 @@ func runResizeTest(c *gordp.Client, spec string) {
 
 // runClipboardTest offers text to the remote clipboard and reports what the
 // remote clipboard sends back.
-func runClipboardTest(c *gordp.Client) {
+func runClipboardTest(c *rdp.Client) {
 	received := make(chan string, 4)
 	c.OnClipboard = func(text string) { received <- text }
 	// Finish the clipboard handshake.
@@ -237,10 +237,10 @@ func runClipboardTest(c *gordp.Client) {
 // runClipboardWatch offers an image or a file to the remote clipboard, then
 // saves whatever the remote host copies: text and images are printed and saved
 // as gordp-clip-<n>.png, files are read into gordp-clip-<n>/.
-func runClipboardWatch(c *gordp.Client, imagePath string, filePath string, watch time.Duration) {
+func runClipboardWatch(c *rdp.Client, imagePath string, filePath string, watch time.Duration) {
 	n := 0
 	c.OnClipboardOffered = func() { fmt.Printf("  offer taken by the remote host\n") }
-	c.OnClipboardData = func(data *gordp.Clipboard) {
+	c.OnClipboardData = func(data *rdp.Clipboard) {
 		n++
 		fmt.Printf("  remote clipboard %d: text %q, image %v, %d files\n", n, data.Text, data.Image != nil, len(data.Files))
 		if data.Image != nil {
@@ -289,7 +289,7 @@ func runClipboardWatch(c *gordp.Client, imagePath string, filePath string, watch
 	}
 	_, _ = c.PumpUpdates(3 * time.Second)
 
-	offer := &gordp.Clipboard{}
+	offer := &rdp.Clipboard{}
 	if imagePath != "" {
 		data, err := os.ReadFile(imagePath)
 		if err == nil {
@@ -309,7 +309,7 @@ func runClipboardWatch(c *gordp.Client, imagePath string, filePath string, watch
 		}
 		defer func() { _ = f.Close() }()
 		info, _ := f.Stat()
-		offer.Files = []gordp.ClipboardFile{{Name: filepath.Base(filePath), Size: info.Size(), WriteTime: info.ModTime(), Content: f}}
+		offer.Files = []rdp.ClipboardFile{{Name: filepath.Base(filePath), Size: info.Size(), WriteTime: info.ModTime(), Content: f}}
 	}
 	if offer.Image != nil || len(offer.Files) > 0 {
 		_ = c.SetClipboardData(offer)

@@ -21,7 +21,7 @@ package bitmap
 import (
 	"fmt"
 
-	"github.com/casvisor/gordp/core"
+	"github.com/gen2brain/rdp/core"
 )
 
 // bitmap data flags (MS-RDPBCGR 2.2.9.1.1.3.1.2.2).

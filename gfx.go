@@ -12,18 +12,18 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package gordp
+package rdp
 
 import (
 	"errors"
 	"fmt"
 	"image"
 
-	"github.com/casvisor/gordp/bitmap"
-	"github.com/casvisor/gordp/clear"
-	"github.com/casvisor/gordp/core"
-	"github.com/casvisor/gordp/progressive"
-	"github.com/casvisor/gordp/zgfx"
+	"github.com/gen2brain/rdp/bitmap"
+	"github.com/gen2brain/rdp/clear"
+	"github.com/gen2brain/rdp/core"
+	"github.com/gen2brain/rdp/progressive"
+	"github.com/gen2brain/rdp/zgfx"
 )
 
 // The graphics pipeline (MS-RDPEGFX) is how current Windows clients receive
@@ -34,7 +34,7 @@ import (
 
 const gfxChannelName = "Microsoft::Windows::RDS::Graphics"
 
-var errShortPDU = errors.New("gordp: gfx pdu too short")
+var errShortPDU = errors.New("rdp: gfx pdu too short")
 
 // RDPGFX_CMDID values (MS-RDPEGFX 2.2.1.5).
 const (
@@ -216,7 +216,7 @@ func (c *Client) handleGFX(data []byte) error {
 		cmd := uint16(plain[0]) | uint16(plain[1])<<8
 		length := int(uint32(plain[4]) | uint32(plain[5])<<8 | uint32(plain[6])<<16 | uint32(plain[7])<<24)
 		if length < 8 || length > len(plain) {
-			return fmt.Errorf("gordp: bad gfx pdu length %d", length)
+			return fmt.Errorf("rdp: bad gfx pdu length %d", length)
 		}
 		if c.OnGFXPDU != nil {
 			c.OnGFXPDU(plain[:length])
@@ -242,7 +242,7 @@ func (d *GFXDecoder) Decode(pdu []byte) error {
 	}
 	cmd := uint16(pdu[0]) | uint16(pdu[1])<<8
 	if err := d.pdu(cmd, pdu[8:]); err != nil {
-		return fmt.Errorf("gordp: gfx command 0x%04x: %w", cmd, err)
+		return fmt.Errorf("rdp: gfx command 0x%04x: %w", cmd, err)
 	}
 	return nil
 }

@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package gordp
+package rdp
 
 import (
 	"crypto/sha256"
@@ -27,7 +27,7 @@ import (
 func (c *Client) verifyCert(conn *tls.Conn) error {
 	state := conn.ConnectionState()
 	if len(state.PeerCertificates) == 0 {
-		return fmt.Errorf("gordp: server presented no certificate")
+		return fmt.Errorf("rdp: server presented no certificate")
 	}
 	sum := sha256.Sum256(state.PeerCertificates[0].Raw)
 	c.fingerprint = hex.EncodeToString(sum[:])
@@ -40,7 +40,7 @@ func (c *Client) checkFingerprint(got string) error {
 	}
 	want := strings.ToLower(strings.ReplaceAll(c.certFingerprint, ":", ""))
 	if got != want {
-		return fmt.Errorf("gordp: server certificate fingerprint %s does not match pinned %s", got, want)
+		return fmt.Errorf("rdp: server certificate fingerprint %s does not match pinned %s", got, want)
 	}
 	return nil
 }

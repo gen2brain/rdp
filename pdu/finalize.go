@@ -14,7 +14,7 @@
 
 package pdu
 
-import "github.com/casvisor/gordp/core"
+import "github.com/gen2brain/rdp/core"
 
 // Control PDU actions (MS-RDPBCGR 2.2.1.15.1).
 const (

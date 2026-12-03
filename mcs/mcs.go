@@ -22,11 +22,11 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/casvisor/gordp/core"
-	"github.com/casvisor/gordp/core/per"
-	"github.com/casvisor/gordp/sec"
-	"github.com/casvisor/gordp/tpkt"
-	"github.com/casvisor/gordp/x224"
+	"github.com/gen2brain/rdp/core"
+	"github.com/gen2brain/rdp/core/per"
+	"github.com/gen2brain/rdp/sec"
+	"github.com/gen2brain/rdp/tpkt"
+	"github.com/gen2brain/rdp/x224"
 )
 
 // MCS domain PDU types (the high 6 bits of the first byte).

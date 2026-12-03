@@ -15,7 +15,7 @@
 package pdu
 
 import (
-	"github.com/casvisor/gordp/core"
+	"github.com/gen2brain/rdp/core"
 )
 
 // Capability set types (MS-RDPBCGR 2.2.1.13.1.1.1).

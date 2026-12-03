@@ -12,10 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package gordp
+package rdp
 
 import (
-	"github.com/casvisor/gordp/rdpdr"
+	"github.com/gen2brain/rdp/rdpdr"
 )
 
 // rdpdrClientName is the computer name reported on the device redirection
