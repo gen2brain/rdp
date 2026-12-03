@@ -19,6 +19,7 @@
 package mcs
 
 import (
+	"errors"
 	"fmt"
 	"sync"
 
@@ -28,6 +29,9 @@ import (
 	"github.com/gen2brain/rdp/tpkt"
 	"github.com/gen2brain/rdp/x224"
 )
+
+// ErrDisconnected is returned when the server ends the session itself, for example after a logoff.
+var ErrDisconnected = errors.New("mcs: server disconnected (disconnect-provider-ultimatum)")
 
 // MCS domain PDU types (the high 6 bits of the first byte).
 const (
@@ -260,7 +264,7 @@ func (l *Layer) Receive() (channelID uint16, pdu *tpkt.PDU, err error) {
 		pdu.Payload = body
 		return channelID, pdu, nil
 	case pduDisconnectProvider:
-		return 0, nil, fmt.Errorf("mcs: server disconnected (disconnect-provider-ultimatum)")
+		return 0, nil, ErrDisconnected
 	default:
 		return 0, nil, fmt.Errorf("mcs: unexpected pdu type %d", header>>2)
 	}
