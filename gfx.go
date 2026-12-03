@@ -15,6 +15,7 @@
 package rdp
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"image"
@@ -111,13 +112,24 @@ type GFXOptions struct {
 	// ManualAck leaves frame acknowledgement to the caller (AckFrame), so the
 	// server is paced by how fast the viewer really draws.
 	ManualAck bool
+	// H264 creates a decoder for the H.264 stream of a surface; without it the server is not offered AVC420.
+	H264 func() (H264Decoder, error)
 }
+
+// H264Decoder decodes the H.264 stream of one surface, one access unit at a time, without reordering.
+type H264Decoder interface {
+	Decode(data []byte) (*image.YCbCr, error)
+	Close() error
+}
+
+const gfxCapsAVC420 = 0x00000010
 
 // WithGFX enables the graphics pipeline with h receiving its commands. The
 // server only uses it for a 32bpp session; otherwise bitmap updates continue.
 func WithGFX(h GFXHandler, opts GFXOptions) Option {
 	return func(c *Client) {
 		c.gfx = &gfxState{dec: NewGFXDecoder(h), opts: opts, zgfx: zgfx.New()}
+		c.gfx.dec.newH264 = opts.H264
 	}
 }
 
@@ -139,6 +151,9 @@ type GFXDecoder struct {
 	caps        uint32
 	frameID     uint32
 	unsupported map[uint16]int
+
+	newH264 func() (H264Decoder, error)
+	avc     map[uint16]H264Decoder
 }
 
 // NewGFXDecoder returns a decoder that calls h.
@@ -173,6 +188,9 @@ func (c *Client) GFXUnsupported() map[uint16]int {
 func (c *Client) gfxSendCaps() {
 	type capSet struct{ version, flags uint32 }
 	sets := []capSet{{gfxCapVersion8, 0}, {gfxCapVersion81, 0}}
+	if c.gfx.opts.H264 != nil {
+		sets[1].flags |= gfxCapsAVC420
+	}
 	w := core.NewWriter()
 	w.WriteUint16LE(gfxCmdCapsAdvertise)
 	w.WriteUint16LE(0)
@@ -292,6 +310,7 @@ func (d *GFXDecoder) pdu(cmd uint16, body []byte) error {
 			return errShortPDU
 		}
 		w, hh := u32(), u32()
+		d.closeH264(-1)
 		h.ResetGraphics(int(w), int(hh))
 	case gfxCmdCreateSurface:
 		if len(body) < 7 {
@@ -306,6 +325,7 @@ func (d *GFXDecoder) pdu(cmd uint16, body []byte) error {
 		}
 		id := u16()
 		d.progressive.DeleteSurface(id)
+		d.closeH264(int(id))
 		h.DeleteSurface(id)
 	case gfxCmdMapSurface:
 		if len(body) < 12 {
@@ -473,8 +493,80 @@ func (d *GFXDecoder) wireToSurface(id, codec uint16, rect image.Rectangle, data 
 		if res.StoreGlyph >= 0 {
 			h.StoreGlyph(uint16(res.StoreGlyph), id, rect)
 		}
+	case GFXCodecAVC420:
+		if d.newH264 == nil {
+			d.countUnsupported(codec)
+			return nil
+		}
+		return d.avc420(id, rect, data)
 	default:
 		d.countUnsupported(codec)
 	}
 	return nil
+}
+
+func (d *GFXDecoder) closeH264(id int) {
+	for sid, dec := range d.avc {
+		if id < 0 || int(sid) == id {
+			_ = dec.Close()
+			delete(d.avc, sid)
+		}
+	}
+}
+
+func (d *GFXDecoder) avc420(id uint16, rect image.Rectangle, data []byte) error {
+	if len(data) < 4 {
+		return errShortPDU
+	}
+	n := int(binary.LittleEndian.Uint32(data))
+	if n > 1<<12 || len(data) < 4+n*10 {
+		return errShortPDU
+	}
+	regions := make([]image.Rectangle, n)
+	for i := range regions {
+		p := data[4+i*8:]
+		regions[i] = image.Rect(int(binary.LittleEndian.Uint16(p)), int(binary.LittleEndian.Uint16(p[2:])),
+			int(binary.LittleEndian.Uint16(p[4:])), int(binary.LittleEndian.Uint16(p[6:])))
+	}
+	stream := data[4+n*10:]
+	dec := d.avc[id]
+	if dec == nil {
+		var err error
+		if dec, err = d.newH264(); err != nil {
+			return err
+		}
+		if d.avc == nil {
+			d.avc = map[uint16]H264Decoder{}
+		}
+		d.avc[id] = dec
+	}
+	pic, err := dec.Decode(stream)
+	if err != nil || pic == nil {
+		return err
+	}
+	for _, r := range regions {
+		r = r.Intersect(rect).Intersect(pic.Rect)
+		if r.Empty() {
+			continue
+		}
+		rgba := make([]byte, r.Dx()*r.Dy()*4)
+		for y := r.Min.Y; y < r.Max.Y; y++ {
+			for x := r.Min.X; x < r.Max.X; x++ {
+				yy := int(pic.Y[pic.YOffset(x, y)])
+				cb := int(pic.Cb[pic.COffset(x, y)]) - 128
+				cr := int(pic.Cr[pic.COffset(x, y)]) - 128
+				o := ((y-r.Min.Y)*r.Dx() + x - r.Min.X) * 4
+				rgba[o] = clamp8(yy + (403*cr)>>8)
+				rgba[o+1] = clamp8(yy - (48*cb+120*cr)>>8)
+				rgba[o+2] = clamp8(yy + (475*cb)>>8)
+				rgba[o+3] = 0xFF
+			}
+		}
+		d.handler.Bitmap(id, r, rgba)
+	}
+	return nil
+}
+
+func clamp8(v int) byte {
+	return byte(min(max(v, 0), 255))
 }
