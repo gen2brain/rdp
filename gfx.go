@@ -153,6 +153,12 @@ type GFXDecoder struct {
 
 	newH264 func() (H264Decoder, error)
 	avc     map[uint16]H264Decoder
+	yuv444  map[uint16]*planes444
+}
+
+type planes444 struct {
+	y, u, v []byte
+	w, h    int
 }
 
 // NewGFXDecoder returns a decoder that calls h.
@@ -498,6 +504,12 @@ func (d *GFXDecoder) wireToSurface(id, codec uint16, rect image.Rectangle, data 
 			return nil
 		}
 		return d.avc420(id, rect, data)
+	case GFXCodecAVC444:
+		if d.newH264 == nil {
+			d.countUnsupported(codec)
+			return nil
+		}
+		return d.avc444(id, rect, data)
 	default:
 		d.countUnsupported(codec)
 	}
@@ -509,17 +521,18 @@ func (d *GFXDecoder) closeH264(id int) {
 		if id < 0 || int(sid) == id {
 			_ = dec.Close()
 			delete(d.avc, sid)
+			delete(d.yuv444, sid)
 		}
 	}
 }
 
-func (d *GFXDecoder) avc420(id uint16, rect image.Rectangle, data []byte) error {
+func parseAVC420(data []byte) ([]image.Rectangle, []byte, error) {
 	if len(data) < 4 {
-		return errShortPDU
+		return nil, nil, errShortPDU
 	}
 	n := int(binary.LittleEndian.Uint32(data))
 	if n > 1<<12 || len(data) < 4+n*10 {
-		return errShortPDU
+		return nil, nil, errShortPDU
 	}
 	regions := make([]image.Rectangle, n)
 	for i := range regions {
@@ -527,19 +540,30 @@ func (d *GFXDecoder) avc420(id uint16, rect image.Rectangle, data []byte) error 
 		regions[i] = image.Rect(int(binary.LittleEndian.Uint16(p)), int(binary.LittleEndian.Uint16(p[2:])),
 			int(binary.LittleEndian.Uint16(p[4:])), int(binary.LittleEndian.Uint16(p[6:])))
 	}
-	stream := data[4+n*10:]
+	return regions, data[4+n*10:], nil
+}
+
+func (d *GFXDecoder) decodeH264(id uint16, stream []byte) (*image.YCbCr, error) {
 	dec := d.avc[id]
 	if dec == nil {
 		var err error
 		if dec, err = d.newH264(); err != nil {
-			return err
+			return nil, err
 		}
 		if d.avc == nil {
 			d.avc = map[uint16]H264Decoder{}
 		}
 		d.avc[id] = dec
 	}
-	pic, err := dec.Decode(stream)
+	return dec.Decode(stream)
+}
+
+func (d *GFXDecoder) avc420(id uint16, rect image.Rectangle, data []byte) error {
+	regions, stream, err := parseAVC420(data)
+	if err != nil {
+		return err
+	}
+	pic, err := d.decodeH264(id, stream)
 	if err != nil || pic == nil {
 		return err
 	}
@@ -551,19 +575,140 @@ func (d *GFXDecoder) avc420(id uint16, rect image.Rectangle, data []byte) error 
 		rgba := make([]byte, r.Dx()*r.Dy()*4)
 		for y := r.Min.Y; y < r.Max.Y; y++ {
 			for x := r.Min.X; x < r.Max.X; x++ {
-				yy := int(pic.Y[pic.YOffset(x, y)])
-				cb := int(pic.Cb[pic.COffset(x, y)]) - 128
-				cr := int(pic.Cr[pic.COffset(x, y)]) - 128
-				o := ((y-r.Min.Y)*r.Dx() + x - r.Min.X) * 4
-				rgba[o] = clamp8(yy + (403*cr)>>8)
-				rgba[o+1] = clamp8(yy - (48*cb+120*cr)>>8)
-				rgba[o+2] = clamp8(yy + (475*cb)>>8)
-				rgba[o+3] = 0xFF
+				ci := pic.COffset(x, y)
+				yuvToRGBA(rgba[((y-r.Min.Y)*r.Dx()+x-r.Min.X)*4:], pic.Y[pic.YOffset(x, y)], pic.Cb[ci], pic.Cr[ci])
 			}
 		}
 		d.handler.Bitmap(id, r, rgba)
 	}
 	return nil
+}
+
+func yuvToRGBA(out []byte, y, u, v byte) {
+	yy, cb, cr := int(y), int(u)-128, int(v)-128
+	out[0] = clamp8(yy + (403*cr)>>8)
+	out[1] = clamp8(yy - (48*cb+120*cr)>>8)
+	out[2] = clamp8(yy + (475*cb)>>8)
+	out[3] = 0xFF
+}
+
+func (d *GFXDecoder) planes(id uint16, w, h int) *planes444 {
+	p := d.yuv444[id]
+	if p == nil || p.w != w || p.h != h {
+		p = &planes444{y: make([]byte, w*h), u: make([]byte, w*h), v: make([]byte, w*h), w: w, h: h}
+		for i := range p.u {
+			p.u[i], p.v[i] = 128, 128
+		}
+		if d.yuv444 == nil {
+			d.yuv444 = map[uint16]*planes444{}
+		}
+		d.yuv444[id] = p
+	}
+	return p
+}
+
+func (d *GFXDecoder) avc444(id uint16, rect image.Rectangle, data []byte) error {
+	if len(data) < 4 {
+		return errShortPDU
+	}
+	info := binary.LittleEndian.Uint32(data)
+	size, lc := int(info&0x3FFFFFFF), info>>30
+	if lc == 3 || len(data) < 4+size {
+		return errShortPDU
+	}
+	first, second := data[4:4+size], data[4+size:]
+	var changed []image.Rectangle
+	step := func(stream []byte, chroma bool) error {
+		regions, bits, err := parseAVC420(stream)
+		if err != nil {
+			return err
+		}
+		pic, err := d.decodeH264(id, bits)
+		if err != nil || pic == nil {
+			return err
+		}
+		p := d.planes(id, pic.Rect.Dx(), pic.Rect.Dy())
+		for _, r := range regions {
+			r = r.Intersect(rect).Intersect(pic.Rect)
+			if r.Empty() {
+				continue
+			}
+			if chroma {
+				p.chroma(pic, r)
+			} else {
+				p.luma(pic, r)
+			}
+			changed = append(changed, r)
+		}
+		return nil
+	}
+	switch lc {
+	case 0:
+		if err := step(first, false); err != nil {
+			return err
+		}
+		if err := step(second, true); err != nil {
+			return err
+		}
+	case 1:
+		if err := step(first, false); err != nil {
+			return err
+		}
+	case 2:
+		if err := step(first, true); err != nil {
+			return err
+		}
+	}
+	p := d.yuv444[id]
+	if p == nil {
+		return nil
+	}
+	for _, r := range changed {
+		r = r.Intersect(image.Rect(0, 0, p.w, p.h))
+		rgba := make([]byte, r.Dx()*r.Dy()*4)
+		for y := r.Min.Y; y < r.Max.Y; y++ {
+			for x := r.Min.X; x < r.Max.X; x++ {
+				i := y*p.w + x
+				yuvToRGBA(rgba[((y-r.Min.Y)*r.Dx()+x-r.Min.X)*4:], p.y[i], p.u[i], p.v[i])
+			}
+		}
+		d.handler.Bitmap(id, r, rgba)
+	}
+	return nil
+}
+
+func (p *planes444) luma(pic *image.YCbCr, r image.Rectangle) {
+	for y := r.Min.Y; y < r.Max.Y; y++ {
+		for x := r.Min.X; x < r.Max.X; x++ {
+			i, ci := y*p.w+x, pic.COffset(x, y)
+			p.y[i], p.u[i], p.v[i] = pic.Y[pic.YOffset(x, y)], pic.Cb[ci], pic.Cr[ci]
+		}
+	}
+}
+
+func (p *planes444) chroma(aux *image.YCbCr, r image.Rectangle) {
+	for ya := 0; ya < aux.Rect.Dy(); ya++ {
+		block, line := ya/16, ya%16
+		target, plane := 2*(block*8+line)+1, p.u
+		if line >= 8 {
+			target, plane = 2*(block*8+line-8)+1, p.v
+		}
+		if target < r.Min.Y || target >= r.Max.Y {
+			continue
+		}
+		for x := r.Min.X; x < r.Max.X; x++ {
+			plane[target*p.w+x] = aux.Y[aux.YOffset(x, ya)]
+		}
+	}
+	for y := r.Min.Y &^ 1; y < r.Max.Y; y += 2 {
+		if y < r.Min.Y {
+			continue
+		}
+		for x := r.Min.X | 1; x < r.Max.X; x += 2 {
+			ci := aux.COffset(x, y)
+			p.u[y*p.w+x], p.v[y*p.w+x] = aux.Cb[ci], aux.Cr[ci]
+		}
+	}
 }
 
 func clamp8(v int) byte {

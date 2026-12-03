@@ -177,3 +177,149 @@ func TestAVC420(t *testing.T) {
 		t.Errorf("without a decoder: %v %v", err, d.Unsupported())
 	}
 }
+
+type queueH264 struct{ pics []*image.YCbCr }
+
+func (q *queueH264) Decode([]byte) (*image.YCbCr, error) {
+	pic := q.pics[0]
+	q.pics = q.pics[1:]
+
+	return pic, nil
+}
+
+func (q *queueH264) Close() error { return nil }
+
+func split444(w, h int, y, u, v []byte) (*image.YCbCr, *image.YCbCr) {
+	main := image.NewYCbCr(image.Rect(0, 0, w, h), image.YCbCrSubsampleRatio420)
+	aux := image.NewYCbCr(image.Rect(0, 0, w, h), image.YCbCrSubsampleRatio420)
+
+	copy(main.Y, y)
+
+	for cy := range h / 2 {
+		for cx := range w / 2 {
+			main.Cb[cy*main.CStride+cx] = u[2*cy*w+2*cx]
+			main.Cr[cy*main.CStride+cx] = v[2*cy*w+2*cx]
+			aux.Cb[cy*aux.CStride+cx] = u[2*cy*w+2*cx+1]
+			aux.Cr[cy*aux.CStride+cx] = v[2*cy*w+2*cx+1]
+		}
+	}
+
+	for ya := range h {
+		block, line := ya/16, ya%16
+		src, row := u, 2*(block*8+line)+1
+
+		if line >= 8 {
+			src, row = v, 2*(block*8+line-8)+1
+		}
+
+		if row < h {
+			copy(aux.Y[ya*aux.YStride:], src[row*w:(row+1)*w])
+		}
+	}
+
+	return main, aux
+}
+
+func avc444PDU(lc uint32, regions ...[]image.Rectangle) []byte {
+	stream := func(rs []image.Rectangle) []byte {
+		out := binary.LittleEndian.AppendUint32(nil, uint32(len(rs)))
+		for _, r := range rs {
+			for _, v := range []int{r.Min.X, r.Min.Y, r.Max.X, r.Max.Y} {
+				out = binary.LittleEndian.AppendUint16(out, uint16(v))
+			}
+		}
+
+		for range rs {
+			out = append(out, 22, 100)
+		}
+
+		return append(out, 0, 0, 0, 1, 0x65)
+	}
+
+	first := stream(regions[0])
+	out := binary.LittleEndian.AppendUint32(nil, uint32(len(first))|lc<<30)
+	out = append(out, first...)
+
+	if len(regions) > 1 {
+		out = append(out, stream(regions[1])...)
+	}
+
+	return out
+}
+
+func TestAVC444(t *testing.T) {
+	const w, h = 48, 32
+
+	y, u, v := make([]byte, w*h), make([]byte, w*h), make([]byte, w*h)
+	for i := range y {
+		y[i], u[i], v[i] = byte(i*7+3), byte(i*13+90), byte(i*29+40)
+	}
+
+	main, aux := split444(w, h, y, u, v)
+	whole := []image.Rectangle{image.Rect(0, 0, w, h)}
+
+	want := func(x, yy int) []byte {
+		out := make([]byte, 4)
+		yuvToRGBA(out, y[yy*w+x], u[yy*w+x], v[yy*w+x])
+
+		return out
+	}
+
+	run := func(steps []*image.YCbCr, pdus ...[]byte) *Compositor {
+		t.Helper()
+
+		c := NewCompositor()
+		c.ResetGraphics(w, h)
+		c.CreateSurface(1, w, h)
+		c.MapSurfaceToOutput(1, 0, 0)
+
+		q := &queueH264{pics: steps}
+		d := NewGFXDecoder(c)
+		d.newH264 = func() (H264Decoder, error) { return q, nil }
+
+		for _, pdu := range pdus {
+			if err := d.wireToSurface(1, GFXCodecAVC444, image.Rect(0, 0, w, h), pdu); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		c.EndFrame(1)
+
+		return c
+	}
+
+	both := run([]*image.YCbCr{main, aux}, avc444PDU(0, whole, whole))
+	later := run([]*image.YCbCr{main, aux}, avc444PDU(1, whole), avc444PDU(2, whole))
+
+	for yy := range h {
+		for x := range w {
+			if got := at(both, x, yy); !bytes.Equal(got, want(x, yy)) {
+				t.Fatalf("LC 0: pixel %d,%d is %v, want %v", x, yy, got, want(x, yy))
+			}
+
+			if got := at(later, x, yy); !bytes.Equal(got, want(x, yy)) {
+				t.Fatalf("LC 1 then 2: pixel %d,%d is %v, want %v", x, yy, got, want(x, yy))
+			}
+		}
+	}
+
+	luma := run([]*image.YCbCr{main}, avc444PDU(1, whole))
+	if got, odd := at(luma, 3, 3), want(3, 3); bytes.Equal(got, odd) {
+		t.Error("luma alone already has the chroma of the auxiliary view")
+	}
+
+	partial := run([]*image.YCbCr{main, aux}, avc444PDU(1, whole), avc444PDU(2, []image.Rectangle{image.Rect(16, 0, 32, 16)}))
+	if !bytes.Equal(at(partial, 17, 3), want(17, 3)) || bytes.Equal(at(partial, 3, 3), want(3, 3)) {
+		t.Error("the chroma region mask was not applied")
+	}
+
+	for _, bad := range [][]byte{{1, 2}, binary.LittleEndian.AppendUint32(nil, 3<<30), binary.LittleEndian.AppendUint32(nil, 100)} {
+		c := NewCompositor()
+		d := NewGFXDecoder(c)
+		d.newH264 = func() (H264Decoder, error) { return &queueH264{}, nil }
+
+		if err := d.wireToSurface(1, GFXCodecAVC444, image.Rect(0, 0, w, h), bad); err == nil {
+			t.Errorf("% x was accepted", bad)
+		}
+	}
+}
