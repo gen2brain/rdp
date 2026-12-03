@@ -68,6 +68,8 @@ type vcState struct {
 
 	// Device redirection (MS-RDPEFS) protocol minor version agreed with the server.
 	rdpdrMinor uint16
+
+	snd sndState
 }
 
 // requestedChannels is the static virtual channel list the client asks for:
@@ -183,6 +185,8 @@ func (c *Client) dispatchChannel(name string, data []byte) {
 		c.handleDrdynvc(data)
 	case channelRdpdr:
 		c.handleRdpdr(data)
+	case channelRdpsnd:
+		c.handleRdpsnd(data)
 	}
 }
 

@@ -151,6 +151,8 @@ type Client struct {
 	// OnGFXPDU, if set, is called with every decompressed graphics pipeline
 	// PDU (header included) before it is handled, for session recording.
 	OnGFXPDU func(pdu []byte)
+	// OnAudio receives the sound of the remote session; without it the server is told the client plays none.
+	OnAudio func(a Audio)
 	// OnPointer, if set, is called when the remote session changes the mouse
 	// cursor shape.
 	OnPointer func(p *Pointer)
