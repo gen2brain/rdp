@@ -28,8 +28,9 @@ const (
 
 // Keyboard event flags (MS-RDPBCGR 2.2.8.1.2.2.1).
 const (
-	kbdFlagRelease  = 0x01
-	kbdFlagExtended = 0x02
+	kbdFlagRelease   = 0x01
+	kbdFlagExtended  = 0x02
+	kbdFlagExtended1 = 0x04
 )
 
 // Mouse pointer flags (MS-RDPBCGR 2.2.8.1.2.2.3).
@@ -50,6 +51,15 @@ func ScancodeEvent(code byte, down, extended bool) []byte {
 	}
 	if extended {
 		header |= kbdFlagExtended
+	}
+	return []byte{header, code}
+}
+
+// ScancodeEventE1 builds a fast-path keyboard event with the E1 prefix, which only the Pause key uses.
+func ScancodeEventE1(code byte, down bool) []byte {
+	header := byte(inputEventScancode<<5) | kbdFlagExtended1
+	if !down {
+		header |= kbdFlagRelease
 	}
 	return []byte{header, code}
 }
@@ -75,10 +85,7 @@ func MouseEvent(flags, x, y uint16) []byte {
 
 // SyncEvent builds a fast-path synchronize event carrying the lock-key state.
 func SyncEvent(toggleFlags uint32) []byte {
-	w := core.NewWriter()
-	w.PutByte(byte(inputEventSync << 5))
-	w.WriteUint16LE(uint16(toggleFlags))
-	return w.Bytes()
+	return []byte{byte(inputEventSync<<5) | byte(toggleFlags&0x1F)}
 }
 
 // BuildFastPathInput wraps up to 15 input events in a fast-path input PDU. The

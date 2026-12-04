@@ -75,6 +75,31 @@ func (c *Client) KeyScancode(code byte, down, extended bool) error {
 	return c.sendInput(pdu.ScancodeEvent(code, down, extended))
 }
 
+// SyncLocks sets the lock keys of the session: Caps Lock, Num Lock and Scroll Lock.
+func (c *Client) SyncLocks(caps, num, scroll bool) error {
+	var flags uint32
+	if scroll {
+		flags |= 0x01
+	}
+	if num {
+		flags |= 0x02
+	}
+	if caps {
+		flags |= 0x04
+	}
+	return c.sendInput(pdu.SyncEvent(flags))
+}
+
+// Pause presses the Pause key, which is sent as a sequence of its own.
+func (c *Client) Pause() error {
+	return c.sendInput(
+		pdu.ScancodeEventE1(0x1D, true),
+		pdu.ScancodeEvent(0x45, true, false),
+		pdu.ScancodeEventE1(0x1D, false),
+		pdu.ScancodeEvent(0x45, false, false),
+	)
+}
+
 // KeyUnicode presses and releases a character by its code point. It is the
 // simplest way to send text; it bypasses keyboard-layout scancode mapping.
 func (c *Client) KeyUnicode(ch rune) error {
