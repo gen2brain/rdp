@@ -194,7 +194,7 @@ var crR, cbB, cbG, crG [256]int32
 func init() {
 	for i := range 256 {
 		c := int32(i) - 128
-		crR[i], cbB[i], cbG[i], crG[i] = (403*c)>>8, (475*c)>>8, 48*c, 120*c
+		crR[i], cbB[i], cbG[i], crG[i] = (403*c)>>8, (475*c)>>8, -48*c, -120*c
 	}
 }
 
@@ -208,23 +208,13 @@ func clamp32(v int32) byte {
 	return 255
 }
 
-func rgbaRow(out, y, u, v []byte) {
+func rgbaRow(out, y, u, v []byte, x0 int, shift uint) {
 	for i := range y {
-		yy, cb, cr := int32(y[i]), u[i], v[i]
+		c := (x0 + i) >> shift
+		yy, cb, cr := int32(y[i]), u[c], v[c]
 		o := out[i*4 : i*4+4 : i*4+4]
 		o[0] = clamp32(yy + crR[cr])
-		o[1] = clamp32(yy - (cbG[cb]+crG[cr])>>8)
-		o[2] = clamp32(yy + cbB[cb])
-		o[3] = 0xFF
-	}
-}
-
-func rgbaRow420(out, y, u, v []byte, x0 int) {
-	for i := range y {
-		yy, cb, cr := int32(y[i]), u[(x0+i)/2], v[(x0+i)/2]
-		o := out[i*4 : i*4+4 : i*4+4]
-		o[0] = clamp32(yy + crR[cr])
-		o[1] = clamp32(yy - (cbG[cb]+crG[cr])>>8)
+		o[1] = clamp32(yy + (cbG[cb]+crG[cr])>>8)
 		o[2] = clamp32(yy + cbB[cb])
 		o[3] = 0xFF
 	}
@@ -727,19 +717,11 @@ func (d *GFXDecoder) avc420(id uint16, rect image.Rectangle, data []byte) error 
 		rgba := d.scratch(r.Dx() * r.Dy() * 4)
 		for y := r.Min.Y; y < r.Max.Y; y++ {
 			yi, ci := y*pic.YStride, (y/2)*pic.CStride
-			rgbaRow420(rgba[(y-r.Min.Y)*r.Dx()*4:], pic.Y[yi+r.Min.X:yi+r.Max.X], pic.Cb[ci:], pic.Cr[ci:], r.Min.X)
+			rgbaRow(rgba[(y-r.Min.Y)*r.Dx()*4:], pic.Y[yi+r.Min.X:yi+r.Max.X], pic.Cb[ci:], pic.Cr[ci:], r.Min.X, 1)
 		}
 		d.handler.Bitmap(id, r, rgba)
 	}
 	return nil
-}
-
-func yuvToRGBA(out []byte, y, u, v byte) {
-	yy, cb, cr := int(y), int(u)-128, int(v)-128
-	out[0] = clamp8(yy + (403*cr)>>8)
-	out[1] = clamp8(yy - (48*cb+120*cr)>>8)
-	out[2] = clamp8(yy + (475*cb)>>8)
-	out[3] = 0xFF
 }
 
 func (d *GFXDecoder) planes(id uint16, w, h int) *planes444 {
@@ -821,7 +803,7 @@ func (d *GFXDecoder) avc444(id uint16, rect image.Rectangle, data []byte) error 
 		rgba := d.scratch(r.Dx() * r.Dy() * 4)
 		for y := r.Min.Y; y < r.Max.Y; y++ {
 			a, b := y*p.w+r.Min.X, y*p.w+r.Max.X
-			rgbaRow(rgba[(y-r.Min.Y)*r.Dx()*4:], p.y[a:b], p.u[a:b], p.v[a:b])
+			rgbaRow(rgba[(y-r.Min.Y)*r.Dx()*4:], p.y[a:b], p.u[a:b], p.v[a:b], 0, 0)
 		}
 		d.handler.Bitmap(id, r, rgba)
 	}
@@ -861,8 +843,4 @@ func (p *planes444) chroma(aux *image.YCbCr, r image.Rectangle) {
 			u[x], v[x] = cb[x/2], cr[x/2]
 		}
 	}
-}
-
-func clamp8(v int) byte {
-	return byte(min(max(v, 0), 255))
 }

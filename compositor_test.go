@@ -152,7 +152,7 @@ func TestAVC420(t *testing.T) {
 		t.Fatalf("decoders %d, streams %v", len(made), made[0].got)
 	}
 
-	want := []byte{clamp8(100 + (403*100)>>8), clamp8(100 - (120*100)>>8), 100, 255}
+	want := []byte{255, (256*100 - 120*100) >> 8, 100, 255}
 	if got := at(c, 2, 2); !bytes.Equal(got, want) || !bytes.Equal(at(c, 31, 15), want) {
 		t.Errorf("converted %v and %v, want %v", got, at(c, 31, 15), want)
 	}
@@ -357,6 +357,15 @@ func BenchmarkAVC444(b *testing.B) {
 
 		c.EndFrame(1)
 	}
+}
+
+func yuvToRGBA(out []byte, y, u, v byte) {
+	clip := func(v int) byte { return byte(min(max(v, 0), 255)) }
+	yy, cb, cr := 256*int(y), int(u)-128, int(v)-128
+	out[0] = clip((yy + 403*cr) >> 8)
+	out[1] = clip((yy - 48*cb - 120*cr) >> 8)
+	out[2] = clip((yy + 475*cb) >> 8)
+	out[3] = 0xFF
 }
 
 func TestGFXLimits(t *testing.T) {
