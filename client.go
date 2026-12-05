@@ -97,6 +97,7 @@ type Client struct {
 	certFingerprint string
 	certCheck       func(sha256hex string) error
 	passwordPrompt  func() (string, error)
+	passwordAsked   bool
 	name            string
 	raw             net.Conn
 	dial            func(network, addr string) (net.Conn, error)
@@ -599,9 +600,10 @@ func (k *licenseKeys) challengeResponse(encryptedChallenge []byte, user, name st
 }
 
 func (c *Client) askPassword() error {
-	if c.passwordPrompt == nil || c.creds.Password != "" {
+	if c.passwordPrompt == nil || c.creds.Password != "" || c.passwordAsked {
 		return nil
 	}
+	c.passwordAsked = true
 	password, err := c.passwordPrompt()
 	if err != nil {
 		return err

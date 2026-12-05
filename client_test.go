@@ -68,3 +68,21 @@ func TestChannelReassembly(t *testing.T) {
 		t.Errorf("a single-chunk message: %q %v", vc.buf, vc.drop)
 	}
 }
+
+func TestPasswordAskedOnce(t *testing.T) {
+	asked := 0
+	c := NewClient("h:3389", "", "u", "", WithPasswordPrompt(func() (string, error) {
+		asked++
+		return "", nil
+	}))
+
+	for range 2 {
+		if err := c.askPassword(); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if asked != 1 {
+		t.Errorf("an empty password was asked %d times", asked)
+	}
+}
