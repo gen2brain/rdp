@@ -17,7 +17,7 @@ type tile struct {
 	size image.Point
 }
 
-// Compositor is a GFXHandler that keeps the surfaces and caches of the graphics pipeline and draws the mapped surfaces into one RGBA picture.
+// Compositor is a GFXHandler that draws the mapped surfaces into one RGBA picture.
 type Compositor struct {
 	// OnFrame is called after each frame with the part of the picture that changed.
 	OnFrame func(dirty image.Rectangle)

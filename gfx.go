@@ -103,6 +103,7 @@ type GFXHandler interface {
 	EvictCache(slot uint16)
 	// Bitmap draws decoded, non-premultiplied RGBA pixels at rect. Pixels
 	// with alpha 0 are not part of the bitmap and keep the surface's pixels.
+	// The rgba slice is only valid during the call.
 	Bitmap(id uint16, rect image.Rectangle, rgba []byte)
 	// StoreGlyph saves rect of the surface, as it is after drawing, in the
 	// ClearCodec glyph cache under index.
@@ -118,7 +119,7 @@ type GFXOptions struct {
 	// ManualAck leaves frame acknowledgement to the caller (AckFrame), so the
 	// server is paced by how fast the viewer really draws.
 	ManualAck bool
-	// H264 creates a decoder for the H.264 stream of a surface; without it the server is not offered AVC420.
+	// H264 creates a decoder for the H.264 stream of a surface; without it the server is not offered H.264.
 	H264 func() (H264Decoder, error)
 }
 

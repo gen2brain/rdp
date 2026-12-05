@@ -58,7 +58,7 @@ func WithServerCertFingerprint(sha256hex string) Option {
 	return func(c *Client) { c.certFingerprint = sha256hex }
 }
 
-// WithServerCertCheck calls check with the SHA-256 fingerprint of the server before credentials are sent; an error ends the connection.
+// WithServerCertCheck lets check refuse the server by its fingerprint: of the certificate, or of the key under Standard Security.
 func WithServerCertCheck(check func(sha256hex string) error) Option {
 	return func(c *Client) { c.certCheck = check }
 }
@@ -68,7 +68,7 @@ func WithClientName(name string) Option {
 	return func(c *Client) { c.name = clientName(name) }
 }
 
-// WithPasswordPrompt calls prompt for the password after the server passed the certificate check, when none was given.
+// WithPasswordPrompt asks prompt for a missing password once the server passed the certificate check.
 func WithPasswordPrompt(prompt func() (string, error)) Option {
 	return func(c *Client) { c.passwordPrompt = prompt }
 }
@@ -156,7 +156,7 @@ type Client struct {
 	// OnGFXPDU, if set, is called with every decompressed graphics pipeline
 	// PDU (header included) before it is handled, for session recording.
 	OnGFXPDU func(pdu []byte)
-	// OnAudio receives the sound of the remote session; without it the server is told the client plays none.
+	// OnAudio receives the remote sound; set it before Connect, or the server is told the client plays none.
 	OnAudio func(a Audio)
 	// OnPointer, if set, is called when the remote session changes the mouse
 	// cursor shape.

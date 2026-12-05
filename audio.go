@@ -4,7 +4,7 @@ import (
 	"github.com/gen2brain/rdp/rdpsnd"
 )
 
-// Audio is a block of PCM sound from the remote session, interleaved little-endian samples.
+// Audio is a block of interleaved PCM: 8-bit unsigned, or 16-bit signed little-endian.
 type Audio struct {
 	Rate     int
 	Channels int
