@@ -18,10 +18,6 @@ import (
 	"github.com/gen2brain/rdp/rdpdr"
 )
 
-// rdpdrClientName is the computer name reported on the device redirection
-// channel; Windows shows a drive as "<name> on <client name>".
-const rdpdrClientName = "gordp"
-
 // Drive is a local directory redirected into the remote session, where it
 // appears as \tsclient\<Name>. Name should be short ASCII (at most 7
 // characters is safest).
@@ -83,7 +79,7 @@ func (c *Client) handleRdpdr(data []byte) {
 		}
 		c.vc.rdpdrMinor = rdpdr.ClientVersionMinor(ann.VersionMinor)
 		_ = c.sendChannel(channelRdpdr, rdpdr.BuildClientIDConfirm(c.vc.rdpdrMinor, ann.ClientID))
-		_ = c.sendChannel(channelRdpdr, rdpdr.BuildClientName(rdpdrClientName))
+		_ = c.sendChannel(channelRdpdr, rdpdr.BuildClientName(c.name))
 	case rdpdr.PacketServerCapability:
 		_ = c.sendChannel(channelRdpdr, rdpdr.BuildClientCapability(c.vc.rdpdrMinor, len(c.drives) > 0))
 	case rdpdr.PacketUserLoggedOn:

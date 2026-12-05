@@ -27,6 +27,8 @@ import (
 	"fmt"
 	"image"
 	"net"
+	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -61,6 +63,11 @@ func WithServerCertCheck(check func(sha256hex string) error) Option {
 	return func(c *Client) { c.certCheck = check }
 }
 
+// WithClientName sets the computer name the server sees, instead of the host name.
+func WithClientName(name string) Option {
+	return func(c *Client) { c.name = clientName(name) }
+}
+
 // WithPasswordPrompt calls prompt for the password after the server passed the certificate check, when none was given.
 func WithPasswordPrompt(prompt func() (string, error)) Option {
 	return func(c *Client) { c.passwordPrompt = prompt }
@@ -90,6 +97,7 @@ type Client struct {
 	certFingerprint string
 	certCheck       func(sha256hex string) error
 	passwordPrompt  func() (string, error)
+	name            string
 	raw             net.Conn
 	dial            func(network, addr string) (net.Conn, error)
 
@@ -199,6 +207,7 @@ func NewClient(addr, domain, username, password string, opts ...Option) *Client 
 		addr:    addr,
 		creds:   nla.Credentials{Domain: domain, Username: username, Password: password},
 		timeout: 15 * time.Second,
+		name:    hostName(),
 	}
 	for _, opt := range opts {
 		opt(c)
@@ -282,6 +291,7 @@ func (c *Client) Connect() error {
 		GFX:              c.gfx != nil,
 		SelectedProtocol: c.x224.SelectedProtocol,
 		Channels:         c.vc.requested,
+		Name:             c.name,
 	}
 	if standard {
 		cfg.EncryptionMethods = sec.ClientMethods
@@ -515,7 +525,7 @@ func (c *Client) licensing() error {
 			if keys == nil {
 				return fmt.Errorf("license: platform challenge before a license request")
 			}
-			reply = keys.challengeResponse(m.EncryptedChallenge, c.creds.Username)
+			reply = keys.challengeResponse(m.EncryptedChallenge, c.creds.Username, c.name)
 		default:
 			continue
 		}
@@ -526,8 +536,23 @@ func (c *Client) licensing() error {
 	return fmt.Errorf("rdp: licensing did not complete")
 }
 
-// clientName is the client and machine name the server sees.
-const clientName = "gordp"
+const nameLimit = 15
+
+func hostName() string {
+	host, _ := os.Hostname()
+	return clientName(host)
+}
+
+func clientName(host string) string {
+	host, _, _ = strings.Cut(host, ".")
+	if host = strings.TrimSpace(host); host == "" {
+		return "rdp"
+	}
+	if r := []rune(host); len(r) > nameLimit {
+		host = string(r[:nameLimit])
+	}
+	return host
+}
 
 type licenseKeys struct {
 	macSalt []byte
@@ -556,16 +581,16 @@ func (c *Client) newLicenseRequest(m *pdu.LicenseMessage) (*licenseKeys, []byte,
 	}
 	encrypted := append(sec.RSAEncrypt(pub, preMaster), make([]byte, 8)...)
 	macSalt, key := sec.LicenseKeys(clientRandom, m.ServerRandom, preMaster)
-	reply := pdu.BuildNewLicenseRequest(clientRandom, encrypted, c.creds.Username, clientName)
+	reply := pdu.BuildNewLicenseRequest(clientRandom, encrypted, c.creds.Username, c.name)
 	return &licenseKeys{macSalt: macSalt, key: key}, reply, nil
 }
 
 // challengeResponse decrypts the platform challenge and answers it with the
 // client's hardware ID, both encrypted and covered by one MAC.
-func (k *licenseKeys) challengeResponse(encryptedChallenge []byte, user string) []byte {
+func (k *licenseKeys) challengeResponse(encryptedChallenge []byte, user, name string) []byte {
 	challenge := sec.RC4(k.key, encryptedChallenge)
 	data := pdu.PlatformChallengeResponseData(challenge)
-	sum := sha256.Sum256([]byte(clientName + "/" + user))
+	sum := sha256.Sum256([]byte(name + "/" + user))
 	hwid := make([]byte, 20)
 	binary.LittleEndian.PutUint32(hwid, pdu.PlatformID)
 	copy(hwid[4:], sum[:16])
