@@ -1,71 +1,57 @@
-# gordp
+## rdp
+[![Status](https://github.com/gen2brain/rdp/actions/workflows/test.yml/badge.svg)](https://github.com/gen2brain/rdp/actions)
+[![Go Reference](https://pkg.go.dev/badge/github.com/gen2brain/rdp.svg)](https://pkg.go.dev/github.com/gen2brain/rdp)
 
-A pure-Go RDP (Remote Desktop Protocol) client library.
+`rdp` is an RDP client library in pure Go, a fork of [casvisor/gordp](https://github.com/casvisor/gordp). No CGo.
 
-gordp is built for the [Casvisor](https://github.com/casvisor/casvisor) bastion
-to connect to Windows hosts without the FreeRDP / guacd C stack. The gateway
-authenticates to the Windows host on the user's behalf and relays the screen to
-the browser, so the user's password never leaves the gateway.
+### Usage
 
-Goals:
+```go
+comp := rdp.NewCompositor()
+comp.OnFrame = func(dirty image.Rectangle) {
+	pix, width, height := comp.Picture()
+	paint(pix, width, height, dirty) // 4 bytes per pixel: R, G, B, A
+}
 
-- Pure Go, no cgo, so one static binary runs on Linux, Windows and macOS.
-- Apache-2.0, with no code taken from GPL-licensed RDP projects.
-- Gateway-shaped: credentials are injected server-side, access is auditable.
+c := rdp.NewClient("10.0.0.5:3389", "", "user", "secret", rdp.WithGFX(comp, rdp.GFXOptions{}))
+if err := c.Connect(); err != nil {
+	return err
+}
+defer c.Close()
 
-## Status
-
-Early. The connection chain up through Network Level Authentication works and is
-tested against a default-configuration Windows Server 2022:
-
-- [x] TPKT framing and fast-path PDU detection
-- [x] X.224 connection negotiation (requests CredSSP / TLS)
-- [x] TLS transport with optional certificate pinning
-- [x] Standard RDP Security (opt-in with `WithStandardRDPSecurity`) for servers
-      whose security layer is set to RDP: RSA key exchange, RC4 at the 40, 56
-      and 128-bit levels, Triple DES at the FIPS level, MACs and key updates,
-      with the server's RSA key pinned like a TLS certificate
-- [x] CredSSP / NLA: NTLMv2 via [go-msrpc](https://github.com/oiweiwei/go-msrpc),
-      public-key binding with client nonce, password delegation
-- [x] MCS connect (GCC conference create), erect domain, attach user, channel join
-- [x] Client info (login) PDU and licensing: valid-client (admin mode) and the
-      license request / platform challenge exchange
-- [x] Capability exchange (demand/confirm active) and connection finalization
-      (synchronize, control, font list/map) — the session reaches the active state
-- [x] Fast-path (and slow-path) bitmap update reception, framebuffer compositing
-- [x] Bitmap decoding: interleaved RLE (15/16bpp) and the RDP 6.0 planar codec
-      (24/32bpp true colour), plus uncompressed
-- [x] Graphics pipeline (MS-RDPEGFX), the path current Windows clients use:
-      RDP8 bulk decompression (ZGFX), surfaces, caches, frame acknowledgement,
-      and the ClearCodec (with NSCodec and RLEX), planar and RemoteFX
-      Progressive codecs. Output matches FreeRDP's decoders.
-- [ ] H.264 (AVC420 / AVC444): Windows only encodes it when a group policy
-      enables it
-- [x] Mouse cursor shapes, including large cursors on scaled desktops
-- [x] Input: fast-path mouse (move, buttons, wheel) and keyboard (scancode, unicode)
-- [x] Virtual channels: static channels and dynamic channels (drdynvc)
-- [x] Clipboard (text, images and files, both directions) and display resize
-- [x] Drive redirection: a local directory appears as `\\tsclient\<name>`, with
-      read-only / write-only modes and audit events for every file operation
-- [ ] RemoteApp
-- [x] Session recording and replay (fast-path update capture, PNG reconstruction)
-
-A full 32bpp desktop frame decodes correctly against Windows Server 2022: run
-`gordp-probe` with `-screenshot out.png`.
-
-With `WithGFX`, gordp decodes every codec and hands the viewer the surface
-commands (fills, copies, cache and glyph operations, decoded bitmaps), so a web
-viewer keeps the surfaces and draws each server frame at once.
-
-## Trying it
-
-`cmd/gordp-probe` runs the handshake as far as the library supports and reports
-whether NLA succeeded. It is a development aid, not part of the library:
-
-```
-go run ./cmd/gordp-probe -addr HOST:3389 -user Administrator -pass SECRET
+for {
+	if _, err := c.PumpFrame(100 * time.Millisecond); err != nil {
+		return err
+	}
+}
 ```
 
-## License
+Input goes back with `KeyScancode`, `KeyUnicode`, `MouseMove`, `MouseButton` and `MouseWheel`; these are the
+only methods safe to call while another goroutine pumps. `SetClipboard` and `Resize` belong on the pumping
+goroutine.
 
-Apache-2.0. See [LICENSE](LICENSE).
+### Changes from gordp
+
+- H.264 in the graphics pipeline, AVC420 and AVC444, through a decoder the caller provides
+  (`GFXOptions.H264`), and a compositor that draws the surfaces into one picture.
+- Audio output (MS-RDPEA), PCM through `OnAudio`.
+- `WithServerCertCheck` and `WithPasswordPrompt`, so an application can ask about an unknown certificate and
+  for a missing password during the handshake.
+- `OnLogon` and `NLA`, to tell whether the server accepted the password.
+- `ErrDisconnected` for a session the server ended.
+- Lock key sync and the Pause key; a fix for the fast-path sync event.
+- The computer name is sent as the client name (`WithClientName` overrides it).
+- Limits on what a server can make the client allocate: graphics surfaces and caches, virtual channel
+  messages.
+
+### Supported
+
+- Security: TLS with NLA (CredSSP, NTLMv2), and Standard RDP Security when enabled.
+- Graphics: bitmap updates (RLE, planar) and the graphics pipeline with ClearCodec, planar, RemoteFX
+  Progressive and H.264.
+- Channels: clipboard (text, images, files), display resize, drive redirection, audio output.
+- Tested with Windows 11 and xrdp.
+
+### License
+
+Apache-2.0, as gordp.
