@@ -42,7 +42,10 @@ func (c *Client) checkFingerprint(got string) error {
 		}
 	}
 	if c.certCheck != nil {
-		return c.certCheck(got)
+		if err := c.certCheck(got); err != nil {
+			return err
+		}
+		c.rearm()
 	}
 	return nil
 }

@@ -65,6 +65,11 @@ func WithServerCertCheck(check func(sha256hex string) error) Option {
 	return func(c *Client) { c.certCheck = check }
 }
 
+// WithPasswordPrompt calls prompt for the password after the server passed the certificate check, when none was given.
+func WithPasswordPrompt(prompt func() (string, error)) Option {
+	return func(c *Client) { c.passwordPrompt = prompt }
+}
+
 // WithStandardRDPSecurity lets the client fall back to Standard RDP Security
 // (MS-RDPBCGR 5.3) when the server's security layer is set to RDP and it
 // refuses TLS. The traffic is then encrypted with RC4 and the server is only
@@ -88,6 +93,8 @@ type Client struct {
 	timeout         time.Duration
 	certFingerprint string
 	certCheck       func(sha256hex string) error
+	passwordPrompt  func() (string, error)
+	raw             net.Conn
 	dial            func(network, addr string) (net.Conn, error)
 
 	standardSecurity bool
@@ -253,6 +260,10 @@ func (c *Client) Connect() error {
 		c.tpkt.SetConn(tlsConn)
 
 		if c.x224.SelectedProtocol&x224.ProtocolHybrid != 0 {
+			if err := c.askPassword(); err != nil {
+				_ = tlsConn.Close()
+				return err
+			}
 			if err := nla.Authenticate(tlsConn, c.creds); err != nil {
 				_ = tlsConn.Close()
 				return err
@@ -285,6 +296,11 @@ func (c *Client) Connect() error {
 			_ = c.conn.Close()
 			return err
 		}
+	}
+
+	if err := c.askPassword(); err != nil {
+		_ = c.conn.Close()
+		return err
 	}
 
 	// Client Info PDU (login) on the I/O channel, then the licensing exchange.
@@ -553,6 +569,19 @@ func (k *licenseKeys) challengeResponse(encryptedChallenge []byte, user string) 
 	return pdu.BuildPlatformChallengeResponse(sec.RC4(k.key, data), sec.RC4(k.key, hwid), mac)
 }
 
+func (c *Client) askPassword() error {
+	if c.passwordPrompt == nil || c.creds.Password != "" {
+		return nil
+	}
+	password, err := c.passwordPrompt()
+	if err != nil {
+		return err
+	}
+	c.creds.Password = password
+	c.rearm()
+	return nil
+}
+
 // Active reports whether the capability exchange and finalization completed, so
 // the session is ready to receive graphics updates.
 func (c *Client) Active() bool {
@@ -595,6 +624,12 @@ func (c *Client) SelectedProtocol() uint32 {
 	return c.x224.SelectedProtocol
 }
 
+func (c *Client) rearm() {
+	if c.raw != nil {
+		_ = c.raw.SetDeadline(time.Now().Add(c.timeout))
+	}
+}
+
 // dialServer opens the TCP connection and the TPKT and X.224 layers on it.
 func (c *Client) dialServer() (net.Conn, error) {
 	var tcp net.Conn
@@ -607,7 +642,8 @@ func (c *Client) dialServer() (net.Conn, error) {
 	if err != nil {
 		return nil, fmt.Errorf("rdp: dial %s: %w", c.addr, err)
 	}
-	_ = tcp.SetDeadline(time.Now().Add(c.timeout))
+	c.raw = tcp
+	c.rearm()
 	c.tpkt = tpkt.New(tcp)
 	c.x224 = x224.New(c.tpkt)
 	return tcp, nil
