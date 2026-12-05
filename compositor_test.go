@@ -238,7 +238,12 @@ func avc444PDU(lc uint32, regions ...[]image.Rectangle) []byte {
 	}
 
 	first := stream(regions[0])
-	out := binary.LittleEndian.AppendUint32(nil, uint32(len(first))|lc<<30)
+	size := uint32(len(first))
+	if lc == 2 {
+		size = 0
+	}
+
+	out := binary.LittleEndian.AppendUint32(nil, size|lc<<30)
 	out = append(out, first...)
 
 	if len(regions) > 1 {
@@ -292,6 +297,10 @@ func TestAVC444(t *testing.T) {
 	both := run([]*image.YCbCr{main, aux}, avc444PDU(0, whole, whole))
 	later := run([]*image.YCbCr{main, aux}, avc444PDU(1, whole), avc444PDU(2, whole))
 
+	counted := avc444PDU(2, whole)
+	binary.LittleEndian.PutUint32(counted, uint32(len(counted)-4)|2<<30)
+	sized := run([]*image.YCbCr{main, aux}, avc444PDU(1, whole), counted)
+
 	for yy := range h {
 		for x := range w {
 			if got := at(both, x, yy); !bytes.Equal(got, want(x, yy)) {
@@ -300,6 +309,10 @@ func TestAVC444(t *testing.T) {
 
 			if got := at(later, x, yy); !bytes.Equal(got, want(x, yy)) {
 				t.Fatalf("LC 1 then 2: pixel %d,%d is %v, want %v", x, yy, got, want(x, yy))
+			}
+
+			if got := at(sized, x, yy); !bytes.Equal(got, want(x, yy)) {
+				t.Fatalf("LC 2 with its size: pixel %d,%d is %v, want %v", x, yy, got, want(x, yy))
 			}
 		}
 	}

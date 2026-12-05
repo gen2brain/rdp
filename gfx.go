@@ -788,7 +788,7 @@ func (d *GFXDecoder) avc444(id uint16, rect image.Rectangle, data []byte) error 
 			return err
 		}
 	case 2:
-		if err := step(first, true); err != nil {
+		if err := step(data[4:], true); err != nil {
 			return err
 		}
 	}
