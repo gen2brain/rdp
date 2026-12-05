@@ -35,7 +35,10 @@ import (
 
 const gfxChannelName = "Microsoft::Windows::RDS::Graphics"
 
-var errShortPDU = errors.New("rdp: gfx pdu too short")
+var (
+	errShortPDU = errors.New("rdp: gfx pdu too short")
+	errBadRect  = errors.New("rdp: gfx rectangle with its right or bottom edge before its left or top")
+)
 
 // RDPGFX_CMDID values (MS-RDPEGFX 2.2.1.5).
 const (
@@ -150,11 +153,36 @@ type GFXDecoder struct {
 	caps        uint32
 	frameID     uint32
 	unsupported map[uint16]int
+	surfaces    map[uint16]int
+	cached      map[uint16]int
 
 	newH264 func() (H264Decoder, error)
 	avc     map[uint16]H264Decoder
 	yuv444  map[uint16]*planes444
 	rgba    []byte
+}
+
+const (
+	gfxMaxSide    = 32766
+	gfxMaxPixels  = 1 << 28
+	gfxCacheSlots = 25600
+	gfxCacheBytes = 100 << 20
+)
+
+var errGFXLimit = errors.New("rdp: the server asked for more graphics memory than the protocol allows")
+
+func (d *GFXDecoder) reserve(budget map[uint16]int, key uint16, n, limit int) error {
+	total := n
+	for k, v := range budget {
+		if k != key {
+			total += v
+		}
+	}
+	if total > limit {
+		return errGFXLimit
+	}
+	budget[key] = n
+	return nil
 }
 
 var crR, cbB, cbG, crG [256]int32
@@ -325,6 +353,9 @@ func readRect16(r *core.Reader) (image.Rectangle, error) {
 		}
 		v[i] = x
 	}
+	if v[2] < v[0] || v[3] < v[1] {
+		return image.Rectangle{}, errBadRect
+	}
 	return image.Rect(int(v[0]), int(v[1]), int(v[2]), int(v[3])), nil
 }
 
@@ -361,13 +392,26 @@ func (d *GFXDecoder) pdu(cmd uint16, body []byte) error {
 			return errShortPDU
 		}
 		w, hh := u32(), u32()
+		if w > gfxMaxSide || hh > gfxMaxSide || int(w)*int(hh) > gfxMaxPixels {
+			return errGFXLimit
+		}
 		d.closeH264(-1)
+		d.surfaces, d.cached = map[uint16]int{}, map[uint16]int{}
 		h.ResetGraphics(int(w), int(hh))
 	case gfxCmdCreateSurface:
 		if len(body) < 7 {
 			return errShortPDU
 		}
 		id, w, hh := u16(), u16(), u16()
+		if w > gfxMaxSide || hh > gfxMaxSide {
+			return errGFXLimit
+		}
+		if d.surfaces == nil {
+			d.surfaces = map[uint16]int{}
+		}
+		if err := d.reserve(d.surfaces, id, int(w)*int(hh), gfxMaxPixels); err != nil {
+			return err
+		}
 		d.progressive.CreateSurface(id, int(w), int(hh))
 		h.CreateSurface(id, int(w), int(hh))
 	case gfxCmdDeleteSurface:
@@ -375,6 +419,7 @@ func (d *GFXDecoder) pdu(cmd uint16, body []byte) error {
 			return errShortPDU
 		}
 		id := u16()
+		delete(d.surfaces, id)
 		d.progressive.DeleteSurface(id)
 		d.closeH264(int(id))
 		h.DeleteSurface(id)
@@ -440,12 +485,24 @@ func (d *GFXDecoder) pdu(cmd uint16, body []byte) error {
 		if err != nil {
 			return err
 		}
+		if slot == 0 || slot > gfxCacheSlots {
+			return errGFXLimit
+		}
+		if d.cached == nil {
+			d.cached = map[uint16]int{}
+		}
+		if err := d.reserve(d.cached, slot, rect.Dx()*rect.Dy()*4, gfxCacheBytes); err != nil {
+			return err
+		}
 		h.SurfaceToCache(id, rect, slot)
 	case gfxCmdCacheToSurface:
 		if len(body) < 6 {
 			return errShortPDU
 		}
 		slot, id := u16(), u16()
+		if slot == 0 || slot > gfxCacheSlots {
+			return errGFXLimit
+		}
 		points, err := readPoints(r, int(u16()))
 		if err != nil {
 			return err
@@ -455,7 +512,9 @@ func (d *GFXDecoder) pdu(cmd uint16, body []byte) error {
 		if len(body) < 2 {
 			return errShortPDU
 		}
-		h.EvictCache(u16())
+		slot := u16()
+		delete(d.cached, slot)
+		h.EvictCache(slot)
 	case gfxCmdWireToSurface1:
 		if len(body) < 17 {
 			return errShortPDU
@@ -583,8 +642,12 @@ func parseAVC420(data []byte) ([]image.Rectangle, []byte, error) {
 	regions := make([]image.Rectangle, n)
 	for i := range regions {
 		p := data[4+i*8:]
-		regions[i] = image.Rect(int(binary.LittleEndian.Uint16(p)), int(binary.LittleEndian.Uint16(p[2:])),
-			int(binary.LittleEndian.Uint16(p[4:])), int(binary.LittleEndian.Uint16(p[6:])))
+		left, top := binary.LittleEndian.Uint16(p), binary.LittleEndian.Uint16(p[2:])
+		right, bottom := binary.LittleEndian.Uint16(p[4:]), binary.LittleEndian.Uint16(p[6:])
+		if right < left || bottom < top {
+			return nil, nil, errBadRect
+		}
+		regions[i] = image.Rect(int(left), int(top), int(right), int(bottom))
 	}
 	return regions, data[4+n*10:], nil
 }

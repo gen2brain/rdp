@@ -3,6 +3,7 @@ package rdp
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"image"
 	"testing"
 )
@@ -355,5 +356,77 @@ func BenchmarkAVC444(b *testing.B) {
 		}
 
 		c.EndFrame(1)
+	}
+}
+
+func TestGFXLimits(t *testing.T) {
+	le16 := func(vs ...uint16) []byte {
+		var b []byte
+		for _, v := range vs {
+			b = binary.LittleEndian.AppendUint16(b, v)
+		}
+		return b
+	}
+	reset := func(w, h uint32) []byte {
+		return binary.LittleEndian.AppendUint32(binary.LittleEndian.AppendUint32(binary.LittleEndian.AppendUint32(nil, w), h), 0)
+	}
+	create := func(id, w, h uint16) []byte { return append(le16(id, w, h), 0) }
+	toCache := func(slot uint16, rect [4]uint16) []byte {
+		return append(le16(1, 0, 0, 0, 0, slot), le16(rect[0], rect[1], rect[2], rect[3])...)
+	}
+
+	c := NewCompositor()
+	d := NewGFXDecoder(c)
+
+	tests := []struct {
+		name string
+		cmd  uint16
+		body []byte
+		want error
+	}{
+		{"reset at the limit", gfxCmdResetGraphics, reset(gfxMaxSide, 100), nil},
+		{"reset beyond the side limit", gfxCmdResetGraphics, reset(gfxMaxSide+1, 100), errGFXLimit},
+		{"reset of 2^32-1 squared", gfxCmdResetGraphics, reset(0xFFFFFFFF, 0xFFFFFFFF), errGFXLimit},
+		{"reset beyond the pixel budget", gfxCmdResetGraphics, reset(gfxMaxSide, gfxMaxSide), errGFXLimit},
+		{"surface", gfxCmdCreateSurface, create(1, 1920, 1080), nil},
+		{"surface beyond the side limit", gfxCmdCreateSurface, create(2, 0xFFFF, 10), errGFXLimit},
+		{"surfaces beyond the pixel budget", gfxCmdCreateSurface, create(2, gfxMaxSide, gfxMaxSide), errGFXLimit},
+		{"surface recreated with its own budget", gfxCmdCreateSurface, create(1, 1920, 1080), nil},
+		{"cache slot 0", gfxCmdSurfaceToCache, toCache(0, [4]uint16{0, 0, 8, 8}), errGFXLimit},
+		{"cache slot beyond the last", gfxCmdSurfaceToCache, toCache(gfxCacheSlots+1, [4]uint16{0, 0, 8, 8}), errGFXLimit},
+		{"cache slot", gfxCmdSurfaceToCache, toCache(1, [4]uint16{0, 0, 1920, 1080}), nil},
+		{"inverted rectangle", gfxCmdSurfaceToCache, toCache(2, [4]uint16{100, 0, 10, 8}), errBadRect},
+		{"read from slot 0", gfxCmdCacheToSurface, le16(0, 1, 0), errGFXLimit},
+		{"inverted fill", gfxCmdSolidFill, append(le16(1, 0, 0, 1), le16(50, 0, 10, 8)...), errBadRect},
+	}
+	for _, tt := range tests {
+		if err := d.pdu(tt.cmd, tt.body); !errors.Is(err, tt.want) {
+			t.Errorf("%s: %v, want %v", tt.name, err, tt.want)
+		}
+	}
+
+	full := 0
+	for slot := uint16(2); ; slot++ {
+		err := d.pdu(gfxCmdSurfaceToCache, toCache(slot, [4]uint16{0, 0, 1920, 1080}))
+		if errors.Is(err, errGFXLimit) {
+			break
+		}
+		if err != nil || slot > 100 {
+			t.Fatalf("slot %d: %v", slot, err)
+		}
+		full = int(slot)
+	}
+	if full*1920*1080*4 > gfxCacheBytes {
+		t.Errorf("%d slots of a full screen were cached", full)
+	}
+	if err := d.pdu(gfxCmdEvictCache, le16(1)); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.pdu(gfxCmdSurfaceToCache, toCache(uint16(full+1), [4]uint16{0, 0, 1920, 1080})); err != nil {
+		t.Errorf("an evicted slot did not free its bytes: %v", err)
+	}
+
+	if err := d.pdu(gfxCmdResetGraphics, reset(64, 64)); err != nil || len(c.cache) != 0 {
+		t.Errorf("reset kept %d cache slots: %v", len(c.cache), err)
 	}
 }

@@ -45,6 +45,7 @@ func (c *Compositor) ResetGraphics(width, height int) {
 	c.size = image.Pt(width, height)
 	c.pix = make([]byte, width*height*4)
 	clear(c.surfaces)
+	clear(c.cache)
 }
 
 // CreateSurface implements GFXHandler.
