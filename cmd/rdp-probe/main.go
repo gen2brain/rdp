@@ -156,11 +156,15 @@ func main() {
 			os.Exit(1)
 		}
 		defer func() { _ = f.Close() }()
-		var img image.Image = c.Framebuffer()
-		if picture != nil {
-			img = picture()
+		screen := func() image.Image {
+			if picture != nil {
+				if img := picture(); !img.Bounds().Empty() {
+					return img
+				}
+			}
+			return c.Framebuffer()
 		}
-		if err := png.Encode(f, img); err != nil {
+		if err := png.Encode(f, screen()); err != nil {
 			fmt.Fprintf(os.Stderr, "encode png: %v\n", err)
 			os.Exit(1)
 		}
@@ -188,7 +192,7 @@ func main() {
 				os.Exit(1)
 			}
 			defer func() { _ = af.Close() }()
-			if err := png.Encode(af, c.Framebuffer()); err != nil {
+			if err := png.Encode(af, screen()); err != nil {
 				fmt.Fprintf(os.Stderr, "encode png: %v\n", err)
 				os.Exit(1)
 			}
