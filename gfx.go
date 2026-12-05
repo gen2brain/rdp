@@ -63,6 +63,7 @@ const (
 const (
 	gfxCapVersion8  = 0x00080004
 	gfxCapVersion81 = 0x00080105
+	gfxCapVersion10 = 0x000A0002
 )
 
 // RDPGFX_CODECID values (MS-RDPEGFX 2.2.1.4.1).
@@ -121,8 +122,6 @@ type H264Decoder interface {
 	Decode(data []byte) (*image.YCbCr, error)
 	Close() error
 }
-
-const gfxCapsAVC420 = 0x00000010
 
 // WithGFX enables the graphics pipeline with h receiving its commands. The
 // server only uses it for a 32bpp session; otherwise bitmap updates continue.
@@ -189,7 +188,7 @@ func (c *Client) gfxSendCaps() {
 	type capSet struct{ version, flags uint32 }
 	sets := []capSet{{gfxCapVersion8, 0}, {gfxCapVersion81, 0}}
 	if c.gfx.opts.H264 != nil {
-		sets[1].flags |= gfxCapsAVC420
+		sets = append(sets, capSet{gfxCapVersion10, 0})
 	}
 	w := core.NewWriter()
 	w.WriteUint16LE(gfxCmdCapsAdvertise)
