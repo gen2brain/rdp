@@ -96,7 +96,7 @@ func (c *Client) dvcSendCapsResponse() {
 
 // dvcHandleCreate accepts a dynamic channel we handle (clipboard and display
 // control) and rejects the rest, which keeps the server on the legacy paths
-// gordp supports.
+// this package supports.
 func (c *Client) dvcHandleCreate(data []byte, cbChId byte) {
 	id, rest := dvcReadChannelID(data[1:], cbChId)
 	name := dvcReadName(rest)

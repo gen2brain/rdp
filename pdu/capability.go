@@ -67,7 +67,7 @@ func BuildConfirmActive(pduSource uint16, shareID uint32, width, height uint16) 
 	body := core.NewWriter()
 	body.WriteUint32LE(shareID)
 	body.WriteUint16LE(0x03EA) // originatorID (RNS_UD_SC)
-	source := []byte("gordp\x00")
+	source := []byte("rdp\x00")
 	body.WriteUint16LE(uint16(len(source)))      // lengthSourceDescriptor
 	body.WriteUint16LE(uint16(caps.numberLen())) // lengthCombinedCapabilities
 	body.Write(source)

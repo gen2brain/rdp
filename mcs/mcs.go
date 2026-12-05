@@ -96,7 +96,7 @@ func (l *Layer) sendConnectInitial(cfg ClientConfig) error {
 		cfg.DesktopHeight = 768
 	}
 	if cfg.Name == "" {
-		cfg.Name = "gordp"
+		cfg.Name = "rdp"
 	}
 	gcc := buildConferenceCreateRequest(buildClientData(cfg))
 	return l.x224.Send(buildConnectInitial(gcc))

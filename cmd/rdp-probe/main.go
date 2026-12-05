@@ -232,9 +232,9 @@ func runResizeTest(c *rdp.Client, spec string) {
 	}
 	aw, ah := c.DesktopSize()
 	fmt.Printf("  resize: now %dx%d\n", aw, ah)
-	if f, err := os.Create("gordp-resize.png"); err == nil {
+	if f, err := os.Create("rdp-resize.png"); err == nil {
 		if err := png.Encode(f, c.Framebuffer()); err == nil {
-			fmt.Printf("  resize shot:       gordp-resize.png\n")
+			fmt.Printf("  resize shot:       rdp-resize.png\n")
 		}
 		_ = f.Close()
 	}
@@ -249,7 +249,7 @@ func runClipboardTest(c *rdp.Client) {
 	_, _ = c.PumpUpdates(3 * time.Second)
 	fmt.Printf("  clipboard ready:   %v\n", c.ClipboardReady())
 
-	text := fmt.Sprintf("gordp-clip-%d", time.Now().Unix())
+	text := fmt.Sprintf("rdp-clip-%d", time.Now().Unix())
 	if err := c.SetClipboard(text); err != nil {
 		fmt.Fprintf(os.Stderr, "set clipboard: %v\n", err)
 	}
@@ -265,7 +265,7 @@ func runClipboardTest(c *rdp.Client) {
 
 // runClipboardWatch offers an image or a file to the remote clipboard, then
 // saves whatever the remote host copies: text and images are printed and saved
-// as gordp-clip-<n>.png, files are read into gordp-clip-<n>/.
+// as rdp-clip-<n>.png, files are read into rdp-clip-<n>/.
 func runClipboardWatch(c *rdp.Client, imagePath string, filePath string, watch time.Duration) {
 	n := 0
 	c.OnClipboardOffered = func() { fmt.Printf("  offer taken by the remote host\n") }
@@ -273,14 +273,14 @@ func runClipboardWatch(c *rdp.Client, imagePath string, filePath string, watch t
 		n++
 		fmt.Printf("  remote clipboard %d: text %q, image %v, %d files\n", n, data.Text, data.Image != nil, len(data.Files))
 		if data.Image != nil {
-			name := fmt.Sprintf("gordp-clip-%d.png", n)
+			name := fmt.Sprintf("rdp-clip-%d.png", n)
 			if f, err := os.Create(name); err == nil {
 				_ = png.Encode(f, data.Image)
 				_ = f.Close()
 				fmt.Printf("    image %v saved to %s\n", data.Image.Bounds().Size(), name)
 			}
 		}
-		dir := fmt.Sprintf("gordp-clip-%d", n)
+		dir := fmt.Sprintf("rdp-clip-%d", n)
 		for i, file := range data.Files {
 			fmt.Printf("    file %q size %d dir %v\n", file.Name, file.Size, file.Dir)
 			path := filepath.Join(dir, filepath.FromSlash(strings.ReplaceAll(file.Name, "\\", "/")))

@@ -89,7 +89,7 @@ type GFXHandler interface {
 	MapSurfaceToOutput(id uint16, x, y int)
 	StartFrame(frameID uint32)
 	// EndFrame marks the end of a frame. Unless the client was created with
-	// manual acknowledgement, gordp acknowledges the frame after it returns.
+	// manual acknowledgement, the client acknowledges the frame after it returns.
 	EndFrame(frameID uint32)
 	SolidFill(id uint16, rgba [4]byte, rects []image.Rectangle)
 	SurfaceToSurface(src, dst uint16, rect image.Rectangle, points []image.Point)
@@ -226,8 +226,7 @@ func (c *Client) GFXActive() bool {
 	return c.gfx != nil && c.gfx.dec.caps != 0
 }
 
-// GFXUnsupported returns how many commands used codecs gordp could not decode,
-// by codec ID.
+// GFXUnsupported returns how many commands used codecs it could not decode, by codec ID.
 func (c *Client) GFXUnsupported() map[uint16]int {
 	if c.gfx == nil {
 		return nil
@@ -236,9 +235,7 @@ func (c *Client) GFXUnsupported() map[uint16]int {
 }
 
 // gfxSendCaps advertises the capability sets once the server opens the
-// channel. Versions 8.0 and 8.1 without H.264 keep the server on ClearCodec,
-// planar and RemoteFX Progressive, which gordp decodes; Windows only encodes
-// H.264 when a group policy enables it, and then as AVC444.
+// channel: 8.0 and 8.1, and 10 with an H.264 decoder.
 func (c *Client) gfxSendCaps() {
 	type capSet struct{ version, flags uint32 }
 	sets := []capSet{{gfxCapVersion8, 0}, {gfxCapVersion81, 0}}

@@ -12,13 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package gordp is a pure-Go RDP client, built for the Casvisor gateway to
-// connect to Windows hosts without the FreeRDP/guacd C stack. The gateway
-// authenticates on the user's behalf and relays the screen to the browser, so
-// the password never leaves the gateway.
+// Package rdp is a pure-Go RDP client, a fork of casvisor/gordp.
 //
-// This is an early build. The connection chain up through CredSSP (NLA) works;
-// MCS, capability exchange and the graphics path are being added on top.
+// Only the keyboard and mouse methods are safe to call while another goroutine runs PumpFrame or PumpUpdates.
 package rdp
 
 import (

@@ -171,7 +171,7 @@ func OpenRecording(path string) (*RecordReader, error) {
 	}
 	if string(hdr[0:8]) != recordMagic {
 		_ = f.Close()
-		return nil, fmt.Errorf("rdp: %s is not a gordp recording", path)
+		return nil, fmt.Errorf("rdp: %s is not a recording of this package", path)
 	}
 	rr := &RecordReader{
 		f: f,

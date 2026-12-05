@@ -15,7 +15,7 @@
 // Package bitmap parses RDP bitmap update rectangles and decodes them to pixels.
 // It handles uncompressed data and the interleaved RLE compression that Windows
 // uses for the legacy bitmap path (the path the server takes when the client,
-// like gordp, advertises no drawing orders).
+// like this package, advertises no drawing orders).
 package bitmap
 
 import (
