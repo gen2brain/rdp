@@ -644,6 +644,9 @@ func (c *Client) Close() error {
 		}
 	})
 	c.closeDrives()
+	if c.gfx != nil {
+		_ = c.gfx.dec.Close()
+	}
 	if c.conn != nil {
 		return c.conn.Close()
 	}

@@ -430,3 +430,47 @@ func TestGFXLimits(t *testing.T) {
 		t.Errorf("reset kept %d cache slots: %v", len(c.cache), err)
 	}
 }
+
+func TestH264Pictures(t *testing.T) {
+	good := image.NewYCbCr(image.Rect(0, 0, 33, 17), image.YCbCrSubsampleRatio420)
+	short := image.NewYCbCr(image.Rect(0, 0, 33, 17), image.YCbCrSubsampleRatio420)
+	short.Cr = short.Cr[:len(short.Cr)-1]
+	moved := image.NewYCbCr(image.Rect(2, 0, 33, 17), image.YCbCrSubsampleRatio420)
+
+	for name, tt := range map[string]struct {
+		pic *image.YCbCr
+		ok  bool
+	}{
+		"4:2:0":             {good, true},
+		"4:4:4":             {image.NewYCbCr(image.Rect(0, 0, 33, 17), image.YCbCrSubsampleRatio444), false},
+		"4:1:0":             {image.NewYCbCr(image.Rect(0, 0, 33, 17), image.YCbCrSubsampleRatio410), false},
+		"short chroma":      {short, false},
+		"not at the origin": {moved, false},
+		"empty":             {image.NewYCbCr(image.Rect(0, 0, 0, 0), image.YCbCrSubsampleRatio420), false},
+	} {
+		d := NewGFXDecoder(NewCompositor())
+		d.newH264 = func() (H264Decoder, error) { return &fakeH264{pic: tt.pic}, nil }
+
+		_, err := d.decodeH264(1, []byte{0, 0, 0, 1})
+		if (err == nil) != tt.ok {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+
+	var made []*fakeH264
+	d := NewGFXDecoder(NewCompositor())
+	d.newH264 = func() (H264Decoder, error) {
+		f := &fakeH264{pic: good}
+		made = append(made, f)
+		return f, nil
+	}
+	if _, err := d.decodeH264(1, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Close(); err != nil || !made[0].closed {
+		t.Errorf("Close left the decoder open: %v", err)
+	}
+	if _, err := d.decodeH264(2, nil); err == nil || len(made) != 1 {
+		t.Errorf("a closed decoder made a new H.264 decoder: %v", err)
+	}
+}

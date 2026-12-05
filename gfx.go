@@ -19,6 +19,8 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"net"
+	"sync"
 
 	"github.com/gen2brain/rdp/bitmap"
 	"github.com/gen2brain/rdp/clear"
@@ -157,6 +159,8 @@ type GFXDecoder struct {
 	cached      map[uint16]int
 
 	newH264 func() (H264Decoder, error)
+	avcMu   sync.Mutex
+	closed  bool
 	avc     map[uint16]H264Decoder
 	yuv444  map[uint16]*planes444
 	rgba    []byte
@@ -621,11 +625,29 @@ func (d *GFXDecoder) wireToSurface(id, codec uint16, rect image.Rectangle, data 
 	return nil
 }
 
+// Close releases the H.264 decoders.
+func (d *GFXDecoder) Close() error {
+	d.avcMu.Lock()
+	defer d.avcMu.Unlock()
+	d.closed = true
+	for sid, dec := range d.avc {
+		_ = dec.Close()
+		delete(d.avc, sid)
+	}
+	return nil
+}
+
 func (d *GFXDecoder) closeH264(id int) {
+	d.avcMu.Lock()
 	for sid, dec := range d.avc {
 		if id < 0 || int(sid) == id {
 			_ = dec.Close()
 			delete(d.avc, sid)
+		}
+	}
+	d.avcMu.Unlock()
+	for sid := range d.yuv444 {
+		if id < 0 || int(sid) == id {
 			delete(d.yuv444, sid)
 		}
 	}
@@ -653,6 +675,11 @@ func parseAVC420(data []byte) ([]image.Rectangle, []byte, error) {
 }
 
 func (d *GFXDecoder) decodeH264(id uint16, stream []byte) (*image.YCbCr, error) {
+	d.avcMu.Lock()
+	defer d.avcMu.Unlock()
+	if d.closed {
+		return nil, net.ErrClosed
+	}
 	dec := d.avc[id]
 	if dec == nil {
 		var err error
@@ -665,13 +692,23 @@ func (d *GFXDecoder) decodeH264(id uint16, stream []byte) (*image.YCbCr, error) 
 		d.avc[id] = dec
 	}
 	pic, err := dec.Decode(stream)
-	if err == nil && pic != nil && pic.Rect.Min != (image.Point{}) {
+	if err == nil && pic != nil && !usable420(pic) {
 		return nil, errBadH264Picture
 	}
 	return pic, err
 }
 
-var errBadH264Picture = errors.New("rdp: H.264 picture not at the origin")
+var errBadH264Picture = errors.New("rdp: the H.264 decoder returned a picture that is not 4:2:0 at the origin")
+
+func usable420(pic *image.YCbCr) bool {
+	w, h := pic.Rect.Dx(), pic.Rect.Dy()
+	cw, ch := (w+1)/2, (h+1)/2
+	if pic.Rect.Min != (image.Point{}) || pic.SubsampleRatio != image.YCbCrSubsampleRatio420 || w == 0 || h == 0 {
+		return false
+	}
+	return pic.YStride >= w && pic.CStride >= cw && len(pic.Y) >= (h-1)*pic.YStride+w &&
+		len(pic.Cb) >= (ch-1)*pic.CStride+cw && len(pic.Cr) >= (ch-1)*pic.CStride+cw
+}
 
 func (d *GFXDecoder) avc420(id uint16, rect image.Rectangle, data []byte) error {
 	regions, stream, err := parseAVC420(data)
