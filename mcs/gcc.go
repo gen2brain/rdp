@@ -100,7 +100,7 @@ func writeClientCoreData(w *core.Writer, cfg ClientConfig) {
 	w.WriteUint16LE(0x1)      // clientProductId
 	w.WriteUint32LE(0x0)      // serialNumber
 	w.WriteUint16LE(0x0018)   // highColorDepth: 24bpp (32bpp is requested via the flags below)
-	w.WriteUint16LE(0x001E)   // supportedColorDepths: 15/16/24/32 (0x02|0x04|0x08|0x10)
+	w.WriteUint16LE(0x000F)   // supportedColorDepths: 24/16/15/32 (0x01|0x02|0x04|0x08)
 	// earlyCapabilityFlags: SUPPORT_ERRINFO_PDU | WANT_32BPP_SESSION |
 	// VALID_CONNECTION_TYPE, plus SUPPORT_DYNVC_GFX_PROTOCOL for GFX.
 	early := uint16(0x0023)
