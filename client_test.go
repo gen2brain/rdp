@@ -1,6 +1,7 @@
 package rdp
 
 import (
+	"encoding/binary"
 	"strings"
 	"testing"
 )
@@ -25,5 +26,45 @@ func TestClientName(t *testing.T) {
 
 	if c := NewClient("h:3389", "", "u", "p"); c.name == "" || strings.Contains(c.name, ".") {
 		t.Errorf("default name %q", c.name)
+	}
+}
+
+func TestChannelReassembly(t *testing.T) {
+	chunk := func(total, flags uint32, body string) []byte {
+		b := binary.LittleEndian.AppendUint32(nil, total)
+		return append(binary.LittleEndian.AppendUint32(b, flags), body...)
+	}
+
+	c := &Client{vc: &vcState{byID: map[uint16]*vchannel{7: {name: "test"}}}}
+	vc := c.vc.byID[7]
+
+	c.handleChannelData(7, chunk(10, channelFlagFirst, "abcdef"))
+	if string(vc.buf) != "abcdef" || vc.drop {
+		t.Errorf("first chunk: %q %v", vc.buf, vc.drop)
+	}
+	c.handleChannelData(7, chunk(10, channelFlagLast, "ghij"))
+	if vc.buf != nil || vc.drop {
+		t.Errorf("after the last chunk: %q %v", vc.buf, vc.drop)
+	}
+
+	c.handleChannelData(7, chunk(0xFFFFFFFF, channelFlagFirst, "abc"))
+	if vc.buf != nil || !vc.drop || cap(vc.buf) != 0 {
+		t.Errorf("a 4 GiB message was taken: %d bytes kept, drop %v", cap(vc.buf), vc.drop)
+	}
+	c.handleChannelData(7, chunk(0xFFFFFFFF, channelFlagLast, "def"))
+	if vc.drop {
+		t.Error("the last chunk did not end the dropped message")
+	}
+
+	c.handleChannelData(7, chunk(4, channelFlagFirst, "abc"))
+	c.handleChannelData(7, chunk(4, 0, "defgh"))
+	if vc.buf != nil || !vc.drop {
+		t.Errorf("more data than announced was kept: %q", vc.buf)
+	}
+	c.handleChannelData(7, chunk(4, channelFlagLast, ""))
+
+	c.handleChannelData(7, chunk(3, channelFlagFirst|channelFlagLast, "xyz"))
+	if vc.buf != nil || vc.drop {
+		t.Errorf("a single-chunk message: %q %v", vc.buf, vc.drop)
 	}
 }

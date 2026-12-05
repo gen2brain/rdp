@@ -49,7 +49,11 @@ type vchannel struct {
 	id      uint16
 	options uint32
 	buf     []byte
+	total   int
+	drop    bool
 }
+
+const channelMaxPayload = 256 << 20
 
 // vcState holds all virtual channel state: the joined static channels, the
 // dynamic channel multiplexer, and the clipboard sub-protocol state. It lives in
@@ -165,13 +169,20 @@ func (c *Client) handleChannelData(channelID uint16, payload []byte) bool {
 	}
 	body, _ := r.ReadBytes(r.Remaining())
 	if flags&channelFlagFirst != 0 {
-		vc.buf = make([]byte, 0, total)
+		vc.buf, vc.total, vc.drop = nil, int(total), total > channelMaxPayload
 	}
-	vc.buf = append(vc.buf, body...)
+	if !vc.drop && len(vc.buf)+len(body) > vc.total {
+		vc.buf, vc.drop = nil, true
+	}
+	if !vc.drop {
+		vc.buf = append(vc.buf, body...)
+	}
 	if flags&channelFlagLast != 0 {
-		complete := vc.buf
-		vc.buf = nil
-		c.dispatchChannel(vc.name, complete)
+		complete, dropped := vc.buf, vc.drop
+		vc.buf, vc.drop = nil, false
+		if !dropped {
+			c.dispatchChannel(vc.name, complete)
+		}
 	}
 	return true
 }
