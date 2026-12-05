@@ -156,8 +156,8 @@ type GFXDecoder struct {
 	caps        uint32
 	frameID     uint32
 	unsupported map[uint16]int
-	surfaces    map[uint16]int
-	cached      map[uint16]int
+	surfaces    map[uint16]int64
+	cached      map[uint16]int64
 
 	newH264 func() (H264Decoder, error)
 	avcMu   sync.Mutex
@@ -176,7 +176,7 @@ const (
 
 var errGFXLimit = errors.New("rdp: the server asked for more graphics memory than the protocol allows")
 
-func (d *GFXDecoder) reserve(budget map[uint16]int, key uint16, n, limit int) error {
+func (d *GFXDecoder) reserve(budget map[uint16]int64, key uint16, n, limit int64) error {
 	total := n
 	for k, v := range budget {
 		if k != key {
@@ -387,11 +387,11 @@ func (d *GFXDecoder) pdu(cmd uint16, body []byte) error {
 			return errShortPDU
 		}
 		w, hh := u32(), u32()
-		if w > gfxMaxSide || hh > gfxMaxSide || int(w)*int(hh) > gfxMaxPixels {
+		if w > gfxMaxSide || hh > gfxMaxSide || int64(w)*int64(hh) > gfxMaxPixels {
 			return errGFXLimit
 		}
 		d.closeH264(-1)
-		d.surfaces, d.cached = map[uint16]int{}, map[uint16]int{}
+		d.surfaces, d.cached = map[uint16]int64{}, map[uint16]int64{}
 		h.ResetGraphics(int(w), int(hh))
 	case gfxCmdCreateSurface:
 		if len(body) < 7 {
@@ -402,9 +402,9 @@ func (d *GFXDecoder) pdu(cmd uint16, body []byte) error {
 			return errGFXLimit
 		}
 		if d.surfaces == nil {
-			d.surfaces = map[uint16]int{}
+			d.surfaces = map[uint16]int64{}
 		}
-		if err := d.reserve(d.surfaces, id, int(w)*int(hh), gfxMaxPixels); err != nil {
+		if err := d.reserve(d.surfaces, id, int64(w)*int64(hh), gfxMaxPixels); err != nil {
 			return err
 		}
 		d.progressive.CreateSurface(id, int(w), int(hh))
@@ -484,9 +484,9 @@ func (d *GFXDecoder) pdu(cmd uint16, body []byte) error {
 			return errGFXLimit
 		}
 		if d.cached == nil {
-			d.cached = map[uint16]int{}
+			d.cached = map[uint16]int64{}
 		}
-		if err := d.reserve(d.cached, slot, rect.Dx()*rect.Dy()*4, gfxCacheBytes); err != nil {
+		if err := d.reserve(d.cached, slot, int64(rect.Dx())*int64(rect.Dy())*4, gfxCacheBytes); err != nil {
 			return err
 		}
 		h.SurfaceToCache(id, rect, slot)

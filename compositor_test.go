@@ -404,6 +404,7 @@ func TestGFXLimits(t *testing.T) {
 		{"cache slot 0", gfxCmdSurfaceToCache, toCache(0, [4]uint16{0, 0, 8, 8}), errGFXLimit},
 		{"cache slot beyond the last", gfxCmdSurfaceToCache, toCache(gfxCacheSlots+1, [4]uint16{0, 0, 8, 8}), errGFXLimit},
 		{"cache slot", gfxCmdSurfaceToCache, toCache(1, [4]uint16{0, 0, 1920, 1080}), nil},
+		{"cache slot of 65535 squared", gfxCmdSurfaceToCache, toCache(3, [4]uint16{0, 0, 0xFFFF, 0xFFFF}), errGFXLimit},
 		{"inverted rectangle", gfxCmdSurfaceToCache, toCache(2, [4]uint16{100, 0, 10, 8}), errBadRect},
 		{"read from slot 0", gfxCmdCacheToSurface, le16(0, 1, 0), errGFXLimit},
 		{"inverted fill", gfxCmdSolidFill, append(le16(1, 0, 0, 1), le16(50, 0, 10, 8)...), errBadRect},
