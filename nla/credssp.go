@@ -27,10 +27,10 @@ package nla
 
 import (
 	"context"
-	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/asn1"
 	"fmt"
 
@@ -397,14 +397,16 @@ func bindingHash(magic, nonce, pubKey []byte) []byte {
 	return h.Sum(nil)
 }
 
-// publicKeyBytes returns the PKCS#1 DER of the server's RSA public key, which
-// is what CredSSP binds against.
+// publicKeyBytes returns the subjectPublicKey of the server certificate.
 func publicKeyBytes(cert *x509.Certificate) ([]byte, error) {
-	rsaKey, ok := cert.PublicKey.(*rsa.PublicKey)
-	if !ok {
-		return nil, fmt.Errorf("nla: server key is %T, only RSA is supported for now", cert.PublicKey)
+	var info struct {
+		Algorithm pkix.AlgorithmIdentifier
+		PublicKey asn1.BitString
 	}
-	return x509.MarshalPKCS1PublicKey(rsaKey), nil
+	if rest, err := asn1.Unmarshal(cert.RawSubjectPublicKeyInfo, &info); err != nil || len(rest) != 0 {
+		return nil, fmt.Errorf("nla: bad server public key: %v", err)
+	}
+	return info.PublicKey.Bytes, nil
 }
 
 func logonName(c Credentials) string {
