@@ -22,6 +22,7 @@ import (
 	"bytes"
 	"flag"
 	"fmt"
+	"image"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -48,6 +49,8 @@ func main() {
 	size := flag.String("size", "", "initial desktop size WxH (default 1024x768)")
 	scale := flag.Int("scale", 0, "desktop scale factor in percent (100 to 500)")
 	standard := flag.Bool("standard", false, "fall back to Standard RDP Security when the server refuses TLS")
+	gfx := flag.Bool("gfx", false, "use the graphics pipeline with the compositor")
+	avc := flag.Bool("avc", false, "with -gfx, offer AVC420 and count the H.264 frames (not decoded)")
 	flag.Parse()
 
 	if *addr == "" || *user == "" {
@@ -71,7 +74,22 @@ func main() {
 	if *standard {
 		opts = append(opts, rdp.WithStandardRDPSecurity())
 	}
+	frames := 0
+	var client *rdp.Client
+	if *gfx {
+		comp := rdp.NewCompositor()
+		gopts := rdp.GFXOptions{}
+		if *avc {
+			gopts.H264 = func() (rdp.H264Decoder, error) { return &countH264{n: &frames}, nil }
+		}
+		opts = append(opts, rdp.WithGFX(comp, gopts))
+		defer func() {
+			_, w, h := comp.Picture()
+			fmt.Printf("  gfx: picture %dx%d, H.264 access units %d, active %v, not decoded %v\n", w, h, frames, client.GFXActive(), client.GFXUnsupported())
+		}()
+	}
 	c := rdp.NewClient(*addr, *domain, *user, *pass, opts...)
+	client = c
 	c.OnPointer = func(p *rdp.Pointer) {
 		pointers++
 		if pointers <= 5 {
@@ -317,3 +335,12 @@ func runClipboardWatch(c *rdp.Client, imagePath string, filePath string, watch t
 	}
 	_, _ = c.PumpUpdates(max(watch, 2*time.Second))
 }
+
+type countH264 struct{ n *int }
+
+func (h *countH264) Decode([]byte) (*image.YCbCr, error) {
+	*h.n++
+	return nil, nil
+}
+
+func (h *countH264) Close() error { return nil }
