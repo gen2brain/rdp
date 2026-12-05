@@ -37,6 +37,7 @@ const (
 	Pdutype2Control     = 0x14
 	Pdutype2Pointer     = 0x1B
 	Pdutype2Synchronize = 0x1F
+	Pdutype2SaveSession = 0x26
 	Pdutype2FontList    = 0x27
 	Pdutype2FontMap     = 0x28
 	Pdutype2SetError    = 0x2F

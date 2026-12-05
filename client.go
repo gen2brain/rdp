@@ -159,7 +159,10 @@ type Client struct {
 	// OnDriveEvent, if set, is called for every auditable file operation the
 	// remote session performs on a redirected drive.
 	OnDriveEvent func(drive string, ev rdpdr.Event)
+	// OnLogon, if set, is called once when the server reports that the user has logged on.
+	OnLogon func()
 
+	loggedOn     bool
 	driveConfigs []Drive
 	drives       []*rdpdr.Drive
 }
@@ -465,6 +468,9 @@ func (c *Client) waitFontMap() error {
 		if err != nil {
 			return err
 		}
+		if sd.PduType2 == pdu.Pdutype2SaveSession {
+			c.saveSession(sd.Body)
+		}
 		if sd.PduType2 == pdu.Pdutype2FontMap {
 			c.active = true
 			return nil
@@ -624,6 +630,11 @@ func (c *Client) Close() error {
 // SelectedProtocol reports which security protocol the server chose.
 func (c *Client) SelectedProtocol() uint32 {
 	return c.x224.SelectedProtocol
+}
+
+// NLA reports whether the server checked the password with CredSSP before the session.
+func (c *Client) NLA() bool {
+	return c.x224.SelectedProtocol&x224.ProtocolHybrid != 0
 }
 
 func (c *Client) rearm() {

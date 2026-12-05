@@ -76,6 +76,7 @@ func main() {
 	}
 	frames := 0
 	var client *rdp.Client
+	var picture func() image.Image
 	if *gfx {
 		comp := rdp.NewCompositor()
 		gopts := rdp.GFXOptions{}
@@ -83,6 +84,10 @@ func main() {
 			gopts.H264 = func() (rdp.H264Decoder, error) { return &countH264{n: &frames}, nil }
 		}
 		opts = append(opts, rdp.WithGFX(comp, gopts))
+		picture = func() image.Image {
+			pix, w, h := comp.Picture()
+			return &image.RGBA{Pix: pix, Stride: w * 4, Rect: image.Rect(0, 0, w, h)}
+		}
 		defer func() {
 			_, w, h := comp.Picture()
 			fmt.Printf("  gfx: picture %dx%d, H.264 access units %d, active %v, not decoded %v\n", w, h, frames, client.GFXActive(), client.GFXUnsupported())
@@ -96,6 +101,7 @@ func main() {
 			fmt.Printf("  pointer: hidden=%v default=%v %dx%d hot=(%d,%d)\n", p.Hidden, p.Default, p.Width, p.Height, p.HotX, p.HotY)
 		}
 	}
+	c.OnLogon = func() { fmt.Printf("  logon notification\n") }
 	if err := c.Connect(); err != nil {
 		fmt.Fprintf(os.Stderr, "FAIL: %v\n", err)
 		os.Exit(1)
@@ -109,6 +115,7 @@ func main() {
 	fmt.Printf("  mcs user channel:  %d\n", c.UserChannel())
 	fmt.Printf("  mcs i/o channel:   %d\n", c.IOChannel())
 	fmt.Printf("  session active:    %v\n", c.Active())
+	fmt.Printf("  nla:               %v\n", c.NLA())
 
 	if *record != "" {
 		w, h := c.DesktopSize()
@@ -149,7 +156,11 @@ func main() {
 			os.Exit(1)
 		}
 		defer func() { _ = f.Close() }()
-		if err := png.Encode(f, c.Framebuffer()); err != nil {
+		var img image.Image = c.Framebuffer()
+		if picture != nil {
+			img = picture()
+		}
+		if err := png.Encode(f, img); err != nil {
 			fmt.Fprintf(os.Stderr, "encode png: %v\n", err)
 			os.Exit(1)
 		}

@@ -15,6 +15,7 @@
 package rdp
 
 import (
+	"encoding/binary"
 	"image"
 	"time"
 
@@ -220,6 +221,10 @@ func (c *Client) handleSlowPath(payload []byte) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	if sd.PduType2 == pdu.Pdutype2SaveSession {
+		c.saveSession(sd.Body)
+		return 0, nil
+	}
 	if sd.PduType2 != pdu.Pdutype2Update {
 		return 0, nil
 	}
@@ -232,6 +237,34 @@ func (c *Client) handleSlowPath(payload []byte) (int, error) {
 		return 0, nil
 	}
 	return c.applyBitmapUpdate(sd.Body)
+}
+
+const (
+	infoTypeLogon         = 0
+	infoTypeLogonLong     = 1
+	infoTypePlainNotify   = 2
+	infoTypeLogonExtended = 3
+
+	logonExAutoReconnect = 0x1
+)
+
+func (c *Client) saveSession(body []byte) {
+	if c.loggedOn || len(body) < 4 {
+		return
+	}
+	switch binary.LittleEndian.Uint32(body) {
+	case infoTypeLogon, infoTypeLogonLong, infoTypePlainNotify:
+	case infoTypeLogonExtended:
+		if len(body) < 10 || binary.LittleEndian.Uint32(body[6:])&logonExAutoReconnect == 0 {
+			return
+		}
+	default:
+		return
+	}
+	c.loggedOn = true
+	if c.OnLogon != nil {
+		c.OnLogon()
+	}
 }
 
 func (c *Client) applyBitmapUpdate(data []byte) (int, error) {
