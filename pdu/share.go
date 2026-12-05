@@ -55,7 +55,7 @@ type ShareControl struct {
 // writeShareControl wraps body in a share control header.
 func writeShareControl(w *core.Writer, pduType uint16, pduSource uint16, body []byte) {
 	w.WriteUint16LE(uint16(len(body) + 6))
-	w.WriteUint16LE(pduType | (protocolVersion << 4))
+	w.WriteUint16LE(pduType | protocolVersion)
 	w.WriteUint16LE(pduSource)
 	w.Write(body)
 }
